@@ -14,8 +14,12 @@ namespace Omm;
 /// The root is a directory that holds <c>sessions/</c>, <c>identities/</c>
 /// and <c>public/</c>. It is deliberately independent of the working
 /// directory and of any particular agent host.
+/// <para>
+/// Nothing here keeps state, so this is a static class rather than a value
+/// with instance fields.
+/// </para>
 /// </remarks>
-public sealed class OmmConfiguration {
+public static class OmmConfiguration {
   private const string ConfigDirectory = ".config";
   private const string ProductDirectory = "omm";
   private const string ConfigFileName = "config.json";
@@ -26,23 +30,6 @@ public sealed class OmmConfiguration {
     CommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true,
   };
-
-  private OmmConfiguration (string configPath, string root) {
-    this.ConfigPath = configPath;
-    this.Root = root;
-  }
-
-  /// <summary>
-  /// Gets the path of the configuration file that was read.
-  /// </summary>
-  /// <value>An absolute file path.</value>
-  public string ConfigPath { get; }
-
-  /// <summary>
-  /// Gets the resolved memory root.
-  /// </summary>
-  /// <value>An absolute directory path that exists.</value>
-  public string Root { get; }
 
   /// <summary>
   /// Gets the configuration file path for the current environment.
@@ -68,12 +55,12 @@ public sealed class OmmConfiguration {
   /// <summary>
   /// Reads the configuration and resolves the memory root.
   /// </summary>
-  /// <returns>The loaded configuration.</returns>
+  /// <returns>An absolute directory path that exists.</returns>
   /// <exception cref="InvalidOperationException">
   /// The configuration file is missing, empty, malformed, or names a root
   /// directory that does not exist.
   /// </exception>
-  public static OmmConfiguration Load () {
+  public static string LoadRoot () {
     string configPath = GetConfigPath ();
 
     if (!File.Exists (configPath)) {
@@ -82,7 +69,8 @@ public sealed class OmmConfiguration {
         + "请创建，内容形如："
         + $"{Environment.NewLine}{{"
         + $"{Environment.NewLine}  \"root\": \"C:/Users/you/.agents\""
-        + $"{Environment.NewLine}}}");
+        + $"{Environment.NewLine}}}"
+      );
     }
 
     string raw = File.ReadAllText (configPath);
@@ -98,9 +86,7 @@ public sealed class OmmConfiguration {
       throw new InvalidOperationException ($"omm root 不存在：{root}");
     }
 
-    string resolved = Path.GetFullPath (root);
-
-    return new OmmConfiguration (configPath, resolved);
+    return Path.GetFullPath (root);
   }
 
   private static string ReadRoot (string raw, string configPath) {
@@ -111,17 +97,20 @@ public sealed class OmmConfiguration {
     }
     catch (JsonException ex) {
       throw new InvalidOperationException (
-        $"omm 配置不是合法 JSON：{configPath}",
-        ex);
+        $"omm 配置不是合法 JSON：{configPath}", ex
+      );
     }
 
     using (document) {
-      return !document.RootElement.TryGetProperty (
-        RootPropertyName, out var element)
-        || element.ValueKind != JsonValueKind.String
-        ? throw new InvalidOperationException (
-          $"配置缺少 root：{configPath}")
-        : element.GetString () ?? "";
+      bool missing = !document.RootElement.TryGetProperty (
+        RootPropertyName, out var element
+      );
+
+      if (missing || element.ValueKind != JsonValueKind.String) {
+        throw new InvalidOperationException ($"配置缺少 root：{configPath}");
+      }
+
+      return element.GetString () ?? "";
     }
   }
 }

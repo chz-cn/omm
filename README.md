@@ -15,26 +15,25 @@ Create a configuration file that names the memory root, at
 { "root": "C:/Users/you/.agents" }
 ```
 
-Point at a different file with the `OMM_CONFIG` environment variable.
-
-Create a session:
+Point at a different file with the `OMM_CONFIG` environment variable. Then
+open the root:
 
 ```csharp
 using Omm;
 
-var configuration = OmmConfiguration.Load ();
-var session = new OmmSession (configuration);
+var session = OmmSession.Open ();
 
-var created = session.Writer.Create (
-  "记忆系统设计", "deepseek-v4-flash", "意图", "跨 harness 的会话记忆");
+var created = session.Create (
+  "记忆系统设计", "deepseek-v4-flash", "意图", "跨 harness 的会话记忆"
+);
 ```
 
 Append to a section, then read it back:
 
 ```csharp
-session.Writer.Append (created.Meta.Id, "进展", "跑通第一轮");
+_ = session.Append (created.Meta.Id, "进展", "跑通第一轮");
 
-var reopened = session.Reader.Get (created.Meta.Id, "进展");
+var reopened = session.Get (created.Meta.Id, "进展");
 
 Console.WriteLine (reopened.Sections["进展"]);
 ```
@@ -82,11 +81,11 @@ only way back. Reading still works, because archiving is a freeze rather
 than a delete.
 
 ```csharp
-session.Editor.SetArchived (created.Meta.Id, true);
-session.Editor.SetArchived (created.Meta.Id, false);
+_ = session.SetArchived (created.Meta.Id, true);
+_ = session.SetArchived (created.Meta.Id, false);
 ```
 
 ## Where to next
 
-- See the guide for a walkthrough of the four operation groups.
+- See the guide for a walkthrough of every operation.
 - See the API reference for every public type.

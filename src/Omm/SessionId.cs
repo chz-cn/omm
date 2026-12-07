@@ -46,11 +46,18 @@ public readonly partial struct SessionId : IEquatable<SessionId> {
   /// <exception cref="ArgumentException">
   /// <paramref name="text"/> is not a lowercase UUIDv4 string.
   /// </exception>
-  public static SessionId Parse (string? text) => !TryParse (text, out var id)
-      ? throw new ArgumentException (
-        string.Create (CultureInfo.InvariantCulture, $"会话 id 必须是 UUIDv4：{text}"),
-        nameof (text))
-      : id;
+  public static SessionId Parse (string? text) {
+    if (!TryParse (text, out var id)) {
+      throw new ArgumentException (
+        string.Create (
+          CultureInfo.InvariantCulture,
+          $"会话 id 必须是 UUIDv4：{text}"),
+        nameof (text)
+      );
+    }
+
+    return id;
+  }
 
   /// <summary>
   /// Tries to convert the text representation of an identifier.

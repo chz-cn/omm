@@ -3,7 +3,7 @@
 ## Directory map
 
 - `Omm/x.csproj` builds the .NET 10 library assembly `Omm.dll`; it declares the package analyzers and the assembly identity.
-- `Omm/` holds the library source files; namespace `Omm` maps to this folder.
+- `Omm/` holds the library source files; namespace `Omm` maps to this folder. See `Omm/AGENTS.md` for file-level rules and local analyzer exceptions.
 - The library is delivered as an assembly, not a NuGet package: `IsPackable` stays `false` and no publishing metadata belongs here.
 
 ## Coordination
@@ -18,7 +18,7 @@
 ## Special file standards
 
 - `Omm/x.csproj` carries `AssemblyName` and `RootNamespace`; both must stay `Omm` because consumers reference the assembly by that name.
-- `Omm/x.csproj` declares `InternalsVisibleTo` for the test assembly `x`, so tests can reach `SessionDocument` and the mutators on `SectionCollection`. Keep that entry aligned with the test project; removing it breaks the tests that cover file parsing.
+- Do not add `InternalsVisibleTo`. Every behavior must be reachable through the public API; if a test needs an internal type, the API is missing a seam, so widen the public surface instead.
 - Version bumps in `Omm/x.csproj` change the produced assembly version; update the root `README.md` and `docfx/` content when the change is user-visible.
 
 ## Common tasks

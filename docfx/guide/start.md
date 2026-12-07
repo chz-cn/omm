@@ -1,7 +1,7 @@
 # Getting started
 
 Omm stores one Markdown file per session and gives you typed access to it.
-This page walks through the four operation groups.
+Everything goes through one value type, `OmmSession`.
 
 ## Configure the memory root
 
@@ -24,6 +24,12 @@ using Omm;
 var session = OmmSession.Open ();
 ```
 
+To skip the configuration file, pass the directory directly:
+
+```csharp
+var session = OmmSession.Open ("C:/Users/you/.agents");
+```
+
 ## Create a session
 
 A new session starts with four empty sections: `意图`, `决策`, `边界`, and
@@ -31,13 +37,13 @@ A new session starts with four empty sections: `意图`, `决策`, `边界`, and
 configuration.
 
 ```csharp
-var created = session.Writer.Create ("记忆系统设计", "deepseek-v4-flash");
+var created = session.Create ("记忆系统设计", "deepseek-v4-flash");
 ```
 
 To fill a section as part of creation, pass its name and body:
 
 ```csharp
-var created = session.Writer.Create (
+var created = session.Create (
   "记忆系统设计", "deepseek-v4-flash", "意图", "跨 harness 的会话记忆");
 ```
 
@@ -47,28 +53,27 @@ var created = session.Writer.Create (
 not exist. Use it for running notes.
 
 ```csharp
-session.Writer.Append (created.Meta.Id, "进展", "跑通第一轮");
-session.Writer.Append (created.Meta.Id, "进展", "跑通第二轮");
+_ = session.Append (created.Meta.Id, "进展", "跑通第一轮");
+_ = session.Append (created.Meta.Id, "进展", "跑通第二轮");
 ```
 
 `SetSection` replaces the whole body. Use it for state that has only one
 correct current value.
 
 ```csharp
-session.Editor.SetSection (created.Meta.Id, "决策", "用 C# 重写");
+_ = session.SetSection (created.Meta.Id, "决策", "用 C# 重写");
 ```
 
 Passing an empty string keeps the heading and clears the body. To drop the
 section and its heading entirely, use `RemoveSection`:
 
 ```csharp
-session.Editor.RemoveSection (created.Meta.Id, "边界");
+_ = session.RemoveSection (created.Meta.Id, "边界");
 ```
 
 ## Read
 
-Listing returns metadata only, so no result carries a section map that
-would always be empty:
+Listing returns metadata only:
 
 ```csharp
 foreach (var meta in session.List ()) {
@@ -79,9 +84,9 @@ foreach (var meta in session.List ()) {
 Reading one session returns the metadata and every section:
 
 ```csharp
-var result = session.Reader.Get (created.Meta.Id);
+var result = session.Get (created.Meta.Id);
 
-foreach (var name in result.Sections.Keys) {
+foreach (string name in result.Sections.Keys) {
   Console.WriteLine ($"## {name}");
   Console.WriteLine (result.Sections[name]);
 }
@@ -90,7 +95,7 @@ foreach (var name in result.Sections.Keys) {
 Restrict the read to one section when you only need it:
 
 ```csharp
-var only = session.Reader.Get (created.Meta.Id, "进展");
+var only = session.Get (created.Meta.Id, "进展");
 ```
 
 Section lookup ignores case, and the stored spelling keeps whatever was
@@ -103,10 +108,10 @@ edits, and a second archive all raise an error. Only clearing the archive
 is allowed:
 
 ```csharp
-session.Editor.SetArchived (created.Meta.Id, true);
+_ = session.SetArchived (created.Meta.Id, true);
 
 // ... later
-session.Editor.SetArchived (created.Meta.Id, false);
+_ = session.SetArchived (created.Meta.Id, false);
 ```
 
 Reading an archived session still works. Archiving is a freeze, not a
@@ -120,6 +125,12 @@ var status = session.GetStatus ();
 Console.WriteLine (status.Root);
 Console.WriteLine ($"{status.Active} active of {status.Total}");
 ```
+
+## Value types
+
+Every type that carries data is a struct, so reading does not allocate.
+`Sections` owns its backing storage, so do not copy it out and mutate the
+copy; call `OmmSession.SetSection` instead, which writes through to disk.
 
 ## Next
 

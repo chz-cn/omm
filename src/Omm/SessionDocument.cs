@@ -31,7 +31,7 @@ internal sealed class SessionDocument {
     SessionId id,
     Dictionary<string, string> frontMatter,
     List<string> preamble,
-    SectionCollection sections) {
+    Sections sections) {
     this.Path = path;
     this.Id = id;
     this.FrontMatter = frontMatter;
@@ -62,7 +62,7 @@ internal sealed class SessionDocument {
   /// <summary>
   /// Gets the session sections.
   /// </summary>
-  public SectionCollection Sections { get; }
+  public Sections Sections { get; }
 
   /// <summary>
   /// Reads and parses a session file.
@@ -154,7 +154,7 @@ internal sealed class SessionDocument {
         [UpdatedKey] = now,
       };
 
-    SectionCollection sections = new ();
+    Sections sections = new ();
 
     foreach (string name in defaultSections) {
       sections.Set (name, "");
@@ -231,7 +231,7 @@ internal sealed class SessionDocument {
     output.Add ("");
     output.AddRange (this.Preamble);
 
-    foreach (var section in this.Sections) {
+    foreach (var section in this.Sections.ToList ()) {
       output.Add ("");
       output.Add (SectionPrefix + section.Key);
 
@@ -263,10 +263,10 @@ internal sealed class SessionDocument {
     output.Add ($"{key}: {value}");
   }
 
-  private static (List<string> Preamble, SectionCollection Sections)
+  private static (List<string> Preamble, Sections Sections)
     SplitSections (List<string> lines) {
     List<string> preamble = [];
-    SectionCollection sections = new ();
+    Sections sections = new ();
     string? currentName = null;
     List<string> currentLines = [];
 

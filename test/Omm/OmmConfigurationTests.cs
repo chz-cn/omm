@@ -50,10 +50,9 @@ public sealed class OmmConfigurationTests {
 
     root.WriteConfig ();
 
-    var configuration = LoadFrom (root);
+    string loaded = LoadFrom (root);
 
-    Assert.Equal (root.Path, configuration.Root);
-    Assert.Equal (root.ConfigPath, configuration.ConfigPath);
+    Assert.Equal (root.Path, loaded);
   }
 
   [Fact]
@@ -129,22 +128,22 @@ public sealed class OmmConfigurationTests {
     try {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", root.ConfigPath);
 
-      var configuration = OmmConfiguration.Load ();
+      string loaded = OmmConfiguration.LoadRoot ();
 
-      Assert.Equal (root.Path, configuration.Root);
+      Assert.Equal (root.Path, loaded);
     }
     finally {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);
     }
   }
 
-  private static OmmConfiguration LoadFrom (MemoryRoot root) {
+  private static string LoadFrom (MemoryRoot root) {
     string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 
     try {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", root.ConfigPath);
 
-      return OmmConfiguration.Load ();
+      return OmmConfiguration.LoadRoot ();
     }
     finally {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);

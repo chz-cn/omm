@@ -18,7 +18,8 @@ public sealed class MemoryRoot : IDisposable {
   public MemoryRoot () {
     this.Path = System.IO.Path.Combine (
       System.IO.Path.GetTempPath (),
-      "omm-test-" + Guid.NewGuid ().ToString ("N"));
+      "omm-test-" + Guid.NewGuid ().ToString ("N")
+    );
 
     _ = Directory.CreateDirectory (this.Path);
   }
@@ -34,10 +35,10 @@ public sealed class MemoryRoot : IDisposable {
   public string ConfigPath => System.IO.Path.Combine (this.Path, "config.json");
 
   /// <summary>
-  /// Creates a store bound to this root.
+  /// Opens a session bound to this root.
   /// </summary>
-  /// <returns>The store.</returns>
-  public SessionStore Store () => new (this.Path);
+  /// <returns>A session that writes under <see cref="Path"/>.</returns>
+  public OmmSession Open () => OmmSession.Open (this.Path);
 
   /// <summary>
   /// Writes a configuration file that points at this root.
@@ -46,7 +47,8 @@ public sealed class MemoryRoot : IDisposable {
     this.ConfigPath,
     "{\"root\": \""
     + this.Path.Replace ("\\", "/", StringComparison.Ordinal)
-    + "\"}");
+    + "\"}"
+  );
 
   /// <inheritdoc/>
   public void Dispose () {

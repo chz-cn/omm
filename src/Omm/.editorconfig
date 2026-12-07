@@ -1,0 +1,26 @@
+
+[*.cs]
+
+# CA1815: Override equals and operator equals on value types
+# Most types here are handles and snapshots, not values. Two OmmSession
+# handles are interchangeable when they name the same root, so compare
+# `Root`; a SessionResult is compared by `Meta.Id`. Sections is a mutable
+# view over shared lists, where a value comparison would imply a deep
+# comparison it does not perform.
+dotnet_diagnostic.CA1815.severity = none
+
+# CA1002: Do not expose generic lists
+# Reads return the concrete List so callers index without a dispatch. An
+# interface here would reintroduce the indirection this library avoids.
+dotnet_diagnostic.CA1002.severity = none
+
+# CA1711: Identifiers should not have incorrect suffix
+# `Sections` is named for what it holds, not for a collection type.
+dotnet_diagnostic.CA1711.severity = none
+
+# IDE0045: Convert to conditional expression
+# IDE0046: Convert to conditional expression
+# A guard clause that throws, or an if/else that assigns a merged value, is
+# more legible than a nested conditional. Keep conditionals to short arms.
+dotnet_diagnostic.IDE0045.severity = none
+dotnet_diagnostic.IDE0046.severity = none

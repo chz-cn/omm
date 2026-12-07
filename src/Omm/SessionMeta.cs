@@ -1,6 +1,8 @@
 // Copyright (c) 2026 chz-cn
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
+
 namespace Omm;
 
 /// <summary>
@@ -10,7 +12,7 @@ namespace Omm;
 /// This is the shape returned by listing, so it never carries a section
 /// field that would always be empty.
 /// </remarks>
-public sealed class SessionMeta {
+public readonly struct SessionMeta : IEquatable<SessionMeta> {
   internal SessionMeta (
     SessionId id,
     string identity,
@@ -70,4 +72,45 @@ public sealed class SessionMeta {
   /// <value><see langword="true"/> when an archive stamp is present.</value>
   public bool IsArchived
     => !string.IsNullOrEmpty (this.Archived);
+
+  /// <inheritdoc/>
+  public bool Equals (SessionMeta other)
+    => this.Id == other.Id
+    && string.Equals (this.Identity, other.Identity, StringComparison.Ordinal)
+    && string.Equals (this.Title, other.Title, StringComparison.Ordinal)
+    && string.Equals (this.Created, other.Created, StringComparison.Ordinal)
+    && string.Equals (this.Updated, other.Updated, StringComparison.Ordinal)
+    && string.Equals (this.Archived, other.Archived, StringComparison.Ordinal);
+
+  /// <inheritdoc/>
+  public override bool Equals (object? obj)
+    => obj is SessionMeta other && this.Equals (other);
+
+  /// <inheritdoc/>
+  public override int GetHashCode () => HashCode.Combine (
+    this.Id,
+    this.Identity,
+    this.Title,
+    this.Created,
+    this.Updated,
+    this.Archived
+  );
+
+  /// <summary>
+  /// Compares two descriptions for equality.
+  /// </summary>
+  /// <param name="left">The left operand.</param>
+  /// <param name="right">The right operand.</param>
+  /// <returns><see langword="true"/> when every field matches.</returns>
+  public static bool operator == (SessionMeta left, SessionMeta right)
+    => left.Equals (right);
+
+  /// <summary>
+  /// Compares two descriptions for inequality.
+  /// </summary>
+  /// <param name="left">The left operand.</param>
+  /// <param name="right">The right operand.</param>
+  /// <returns><see langword="true"/> when any field differs.</returns>
+  public static bool operator != (SessionMeta left, SessionMeta right)
+    => !left.Equals (right);
 }
