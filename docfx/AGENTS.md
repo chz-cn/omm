@@ -5,7 +5,7 @@
 - Architecture map:
   - Project XML documentation supplies the API reference, while `guide/` supplies authored user pages.
   - DocFX combines both sources according to `docfx.json` and writes the generated site to `_site/`.
-- `docfx.json` configures API metadata inputs, Markdown/YAML scanning, and `_site` output; these paths determine the generated site content.
+- `docfx.json` configures API metadata inputs, Markdown/YAML scanning, `_site` output, and the `exclude` list; these paths determine the generated site content.
 - `index.md` is the site homepage and includes the root `README.md`; keep relative references valid.
 - `toc.yml` links the guide and API sections; keep both target paths valid.
 - `guide/` contains authored pages; see `guide/AGENTS.md` for directory-specific rules.
@@ -22,7 +22,8 @@
 
 ## Special file standards
 
-- `docfx.json` selects project metadata inputs and `_site` output; check `src` and output paths when editing because these settings control the entire site build.
+- `docfx.json` selects project metadata inputs, the `exclude` list, and `_site` output; check these paths when editing because they control the entire site build.
+- The `exclude` list keeps `AGENTS.md` and `README.md` out of the published site; `docfx/README.md` and `docfx/AGENTS.md` are repository-facing notes, not reader pages. Add an exclude entry when you create any new agent- or contributor-facing Markdown file here, otherwise DocFX publishes it as a site page and indexes it for site search. Do not exclude `api/**`, because the generated `api/*.yml` metadata enters the site through the same content glob.
 - `index.md` is the site homepage and includes the root `README.md`; references are relative to this directory and must remain valid.
 - `toc.yml` defines top-level navigation for the guide and API; every target must exist to keep navigation working.
 - `guide/` contains authored user documentation; see `guide/AGENTS.md` for page-specific rules.
