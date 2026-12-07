@@ -102,6 +102,21 @@ stricter and catches `IDE0007` (`var`), `IDE0005` (unused using), and
 `IDE2006` (blank line after an arrow). All three have bitten this
 repository.
 
+**The format gate does not check line length.** `max_line_length = 80` in
+`.editorconfig` is a declaration the Roslyn formatter does not act on, so
+a 110-column line passes `dotnet format` cleanly. It caught nothing until
+the lines were measured by hand. Scan for them separately:
+
+```powershell
+Get-ChildItem src/Omm/*.cs, test/Omm/*.cs | ForEach-Object {
+  $n = 0
+  Get-Content $_.FullName | ForEach-Object {
+    $n++
+    if ($_.Length -gt 80) { "$($_.Name):$n $($_.Length)" }
+  }
+}
+```
+
 `AnalysisMode=All` plus Roslynator plus Sonar runs on every build. Fix the
 code rather than suppressing; when a suppression is genuinely right, put
 it in the nearest `.editorconfig` with a comment explaining why, following
