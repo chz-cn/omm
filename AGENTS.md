@@ -13,6 +13,8 @@
 - `docfx/` contains authored documentation and site-generation configuration; see `docfx/AGENTS.md` for directory-specific rules.
 - `src/` contains production projects; see `src/AGENTS.md` for directory-specific rules.
 - `test/` contains test projects; see `test/AGENTS.md` for directory-specific rules.
+- `GLOSSARY.md` defines the project vocabulary; read it before naming a type or writing documentation, because each entry also says what the term is not.
+- `.agents/` holds agent-facing working notes; see `.agents/AGENTS.md` for the style decisions and mistakes that shaped this repository.
 - Small root files: `.editorconfig` configures formatting and analyzers; `.gitattributes` sets line endings; `.gitignore` excludes generated and temporary content; `Directory.Build.props` sets shared build properties; `global.json` selects the SDK and test runner; `LICENSE` declares Apache-2.0.
 
 ## Coordination

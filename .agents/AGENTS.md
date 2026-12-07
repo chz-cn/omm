@@ -1,0 +1,126 @@
+# Agent Notes
+
+Lessons from building this repository. Read `AGENTS.md` at the root and in
+each directory for the rules; this file records the mistakes that produced
+them, so a new agent does not repeat them.
+
+## Style decisions that are not obvious
+
+These deviate from default .NET guidance. They are deliberate.
+
+### Value types by default
+
+Every type that carries data is a struct, and services are structs holding
+only the root path. A class is the default in most .NET code; here it is
+the exception.
+
+`OmmConfiguration` and `OmmTimestamp` stay static classes because they hold
+no instance state. Everything else is a struct.
+
+### No interfaces on data
+
+`Sections` implements no collection interface. A struct that implements an
+interface gets boxed on every interface call, and the box is a **copy**,
+so a mutation through it silently detaches from the original.
+
+Reads return the concrete `List<T>`, not `IReadOnlyList<T>`, so callers
+index without a dispatch. `CA1002` is suppressed for this reason in
+`src/Omm/.editorconfig`.
+
+### Conditionals stay statements
+
+Do not fold a guard clause or an if/else assignment into a `?:`. The
+ternary is for short arms only. `IDE0045` and `IDE0046` are suppressed
+because the IDE pushes the opposite way.
+
+### Wrapping rule
+
+When an argument list or parameter list breaks after the opening
+parenthesis, the closing parenthesis goes on its own line:
+
+```csharp
+public SessionResult Create (
+  string title,
+  string identity,
+  string? section,
+  string content
+) {
+```
+
+## Test policy: no back doors
+
+`InternalsVisibleTo` must not be added. Every behavior has to be reachable
+through the public API.
+
+This was not a formality. The first version had five wrapper types
+(`SessionStore`, `SessionReader`, `SessionWriter`, `SessionEditor`,
+`StatusReporter`) that each held one field and forwarded to the next. Tests
+needed internals to check the file format, so `InternalsVisibleTo` was
+added. Removing it forced the wrappers to be merged into `OmmSession`,
+which is both a smaller surface and one less indirection per call. If a
+test needs an internal type, the API is missing a seam.
+
+## Working method: do not script edits
+
+Batch string replacement with `pwsh` is how 94 compile errors were
+introduced: `SessionStore store = new (...)` became `var store = new (...)`
+after a blind `Replace`, and `new` lost its target type.
+
+The `edit` tool fails loudly when text does not match. Use it for every
+source change. Reserve `pwsh` for building, testing, formatting, and git.
+
+Weaker but real: `Set-Content` also rewrites encoding and line endings,
+while `edit` does not.
+
+## Environment trap
+
+In this session, every `pwsh` call failed under the default
+`workspace-write` sandbox with:
+
+```
+SetNamedSecurityInfoW failed (Win32 5): grantWrite(D:\code\omm)
+```
+
+That is the DSH sandbox failing to grant write access, not a command
+error. Pass `danger-full-access` and a justification on every call. If the
+user wants it fixed properly, the `diagnose-windows-sandbox-acl` skill
+inspects and repairs the ACL.
+
+## Verification gates
+
+All four must pass before committing:
+
+```shell
+dotnet build
+dotnet test test/Omm/x.csproj --no-build
+dotnet format Omm.slnx --verify-no-changes --no-restore --severity info
+docfx docfx/docfx.json
+```
+
+The format gate defaults to warning severity; `--severity info` is
+stricter and catches `IDE0007` (`var`), `IDE0005` (unused using), and
+`IDE2006` (blank line after an arrow). All three have bitten this
+repository.
+
+`AnalysisMode=All` plus Roslynator plus Sonar runs on every build. Fix the
+code rather than suppressing; when a suppression is genuinely right, put
+it in the nearest `.editorconfig` with a comment explaining why, following
+the pattern in `src/Omm/.editorconfig`.
+
+## Format fidelity
+
+The on-disk format is the contract. Before changing anything that affects
+written bytes, compare against the reference implementation.
+
+The check that caught real problems: run the same operations through both
+implementations, normalize the timestamps with a regex, and compare byte
+for byte. Equal length and equal final byte are both worth asserting.
+
+## DocFX pitfall
+
+`docfx.json` scans `**/*.{md,yml}` relative to `docfx/`, so any `AGENTS.md`
+or `README.md` placed there becomes a published page and enters site
+search. The `exclude` list prevents this.
+
+Do not exclude `api/**`: the generated metadata enters the site through
+the same content glob, so excluding it removes the whole API reference.
