@@ -108,10 +108,10 @@ public sealed class OmmConfigurationTests {
     using MemoryRoot root = new ();
 
     string missing = Path.Combine (root.Path, "nope");
+    string jsonPath = missing.Replace ("\\", "/", StringComparison.Ordinal);
 
     File.WriteAllText (
-      root.ConfigPath,
-      $"{{\"root\": \"{missing.Replace ("\\", "/", StringComparison.Ordinal)}\"}}");
+      root.ConfigPath, $"{{\"root\": \"{jsonPath}\"}}");
 
     _ = Assert.Throws<InvalidOperationException> (
       () => LoadFrom (root));

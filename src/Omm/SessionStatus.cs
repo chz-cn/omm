@@ -61,7 +61,9 @@ public readonly struct SessionStatus : IEquatable<SessionStatus> {
     && string.Equals (
       this.ConfigPath, other.ConfigPath, StringComparison.Ordinal)
     && string.Equals (
-      this.SessionsDirectory, other.SessionsDirectory, StringComparison.Ordinal);
+      this.SessionsDirectory,
+      other.SessionsDirectory,
+      StringComparison.Ordinal);
 
   /// <inheritdoc/>
   public override bool Equals (object? obj)

@@ -293,8 +293,11 @@ public readonly struct OmmSession {
     if (!document.Sections.TryGetValue (section, out string? existing)) {
       merged = added;
     }
+    else if (existing.Length > 0 && added.Length > 0) {
+      merged = existing + "\n\n" + added;
+    }
     else {
-      merged = existing.Length > 0 && added.Length > 0 ? existing + "\n\n" + added : (existing ?? "") + added;
+      merged = existing + added;
     }
 
     document.Sections.Set (section, merged);
