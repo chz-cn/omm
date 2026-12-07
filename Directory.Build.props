@@ -1,0 +1,27 @@
+<Project>
+
+  <PropertyGroup>
+
+    <_SolutionRoot>$(MSBuildThisFileDirectory)</_SolutionRoot>
+    <_RelativePath>$([MSBuild]::MakeRelative($(_SolutionRoot), $(MSBuildProjectDirectory)))</_RelativePath>
+
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsProjectName>$(_RelativePath.Replace('\','.').Replace('/','.'))</ArtifactsProjectName>
+    <ArtifactsPath>$([System.IO.Path]::GetTempPath())build</ArtifactsPath>
+
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <AnalysisMode>All</AnalysisMode>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
+    <RunAnalyzersDuringLiveAnalysis>true</RunAnalyzersDuringLiveAnalysis>
+
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+  </PropertyGroup>
+
+</Project>

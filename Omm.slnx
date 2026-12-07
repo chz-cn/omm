@@ -1,0 +1,11 @@
+<Solution>
+
+  <Folder Name="/src/Omm/">
+    <Project Path="src/Omm/x.csproj" />
+  </Folder>
+
+  <Folder Name="/test/">
+    <Project Path="test/Omm/x.csproj" />
+  </Folder>
+
+</Solution>

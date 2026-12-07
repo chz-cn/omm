@@ -1,0 +1,5 @@
+
+docfx/_site/
+docfx/api/
+
+**/obj/**
