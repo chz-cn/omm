@@ -3,7 +3,8 @@
 ## Directory map
 
 - Architecture map:
-  - `src/Omm/x.csproj` builds the .NET 10 `Omm` library assembly.
+  - `src/Omm/x.csproj` builds the .NET 10 `Omm` library assembly, a session memory manager that reads and writes Markdown session files under a configured root.
+  - Within the library, `OmmConfiguration` resolves the memory root, `SessionStore` maps identifiers to file paths, `SessionDocument` parses and writes one file, and `OmmSession` exposes the operations through `SessionReader`, `SessionWriter`, `SessionEditor`, and `StatusReporter`.
   - `test/Omm/x.csproj` is the Microsoft Testing Platform test executable and references the library.
   - `Omm.slnx` groups the library and test projects for root-level builds.
   - Every project file is named `x.csproj`; repeating the directory name in the filename adds no useful information. Project identity comes from its directory and project metadata.
@@ -67,7 +68,7 @@
 
 ## Common tasks
 
-- Minimum targeted test: `dotnet test test/Omm/x.csproj --no-restore --filter-class Test.LibraryTests` runs only the library test class.
+- Minimum targeted test: `dotnet test test/Omm/x.csproj --no-restore --filter-class Test.SessionWriterTests` runs only the writer test class.
 - Full build: run `dotnet build` from the repository root to restore and build the solution.
 - Full test suite: `dotnet test test/Omm/x.csproj --no-restore` runs all tests; the solution file itself is not a test project.
 - Formatting check: `dotnet format Omm.slnx --verify-no-changes --no-restore` checks formatting against `.editorconfig` without writing changes.

@@ -18,6 +18,7 @@
 ## Special file standards
 
 - `Omm/x.csproj` carries `AssemblyName` and `RootNamespace`; both must stay `Omm` because consumers reference the assembly by that name.
+- `Omm/x.csproj` declares `InternalsVisibleTo` for the test assembly `x`, so tests can reach `SessionDocument` and the mutators on `SectionCollection`. Keep that entry aligned with the test project; removing it breaks the tests that cover file parsing.
 - Version bumps in `Omm/x.csproj` change the produced assembly version; update the root `README.md` and `docfx/` content when the change is user-visible.
 
 ## Common tasks
