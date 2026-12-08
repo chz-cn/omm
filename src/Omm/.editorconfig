@@ -2,12 +2,19 @@
 [*.cs]
 
 # CA1815: Override equals and operator equals on value types
+# CA2231: Overload operator equals on overriding ValueType.Equals
 # Most types here are handles and snapshots, not values. Two OmmSession
 # handles are interchangeable when they name the same root, so compare
 # `Root`; a SessionResult is compared by `Meta.Id`. Sections is a mutable
 # view over shared lists, where a value comparison would imply a deep
 # comparison it does not perform.
+#
+# CA2231 additionally asks for `operator ==`, which this repository rejects
+# on purpose: operators are overloads, and a reader should call the named
+# method instead. The types that do carry value equality implement
+# `IEquatable<T>` and are compared with `.Equals`.
 dotnet_diagnostic.CA1815.severity = none
+dotnet_diagnostic.CA2231.severity = none
 
 # CA1002: Do not expose generic lists
 # Reads return the concrete List so callers index without a dispatch. An

@@ -60,6 +60,60 @@ message string.
 The payoff is that a caller cannot be surprised, and error handling is
 visible at the call site instead of hidden in a `catch`.
 
+### No operator overloads
+
+Do not write `operator ==` or `operator !=` for a value type. The user
+dislikes operator overloads on principle: `a == b` hides which method runs,
+and a reader has to know the type to know whether it means value equality or
+reference identity. The named `.Equals` call says so at the call site.
+
+Three structs lost their operators for this reason (`SessionId`,
+`SessionMeta`, `SessionStatus`). All three kept `IEquatable<T>.Equals`,
+which is what the callers and the equality-based assertion helpers use.
+
+Removing them triggers `CA2231`, which asks for the operator back. It is
+suppressed in `src/Omm/.editorconfig` next to `CA1815`, with the reason.
+
+### `SequenceEqual` is the equality to write
+
+Prefer `a.AsSpan ().SequenceEqual (b)` over
+`string.Equals (a, b, StringComparison.Ordinal)`. Two non-null strings give
+the same answer either way, and a span comparison says "these are the same
+characters" without a comparison-culture argument to read past.
+
+The one behavioural difference, measured rather than assumed: a `null`
+string has an empty span, so `SequenceEqual` reports `null` and `""` as
+equal while `Ordinal` reports them as different. This library accepts that,
+because it treats "no text" as one state rather than two. If a distinction
+ever matters, compare lengths as well.
+
+`SequenceEqual` has no case-insensitive overload. Where case folding is
+needed, `string.Equals (..., StringComparison.OrdinalIgnoreCase)` and the
+`OrdinalIgnoreCase` comparer stay.
+
+### Section names are case sensitive
+
+`Sections` compares names with an ordinal comparer, so `Notes` and `notes`
+are two sections. This deviates from the PowerShell reference, which used
+`-eq` and therefore folded case.
+
+The deviation is deliberate. A file holding two headings that differ only
+in case reads like one section while behaving like two, which is a silent
+trap; rejecting the ambiguity is cheaper than documenting it.
+
+### No `IReadOnlyList`
+
+Return the concrete `List<T>`, not `IReadOnlyList<T>`. An interface wrapper
+adds a dispatch for no benefit when the caller is going to index the
+result anyway, and it hides the fact that the returned object is mutable.
+`CA1002` is suppressed for this reason.
+
+### Give a container a capacity
+
+Construct a `List` or `Dictionary` with an estimated capacity when one is
+known, so growth does not reallocate. `Sections` uses a small constant for
+its initial allocations.
+
 ### `default` bypasses the constructor
 
 `OmmSession` keeps `Root` as `this._root ?? ""` rather than an
@@ -76,7 +130,9 @@ discarded. `SessionDocument.Sections` is therefore a `ref` property.
 ### Wrapping rule
 
 When an argument list or parameter list breaks after the opening
-parenthesis, the closing parenthesis goes on its own line:
+parenthesis, the closing parenthesis goes on its own line. This applies to
+every parenthesised construct, not just a method declaration: calls, `new`,
+lambdas, and nested calls.
 
 ```csharp
 public SessionResult Create (
@@ -86,6 +142,18 @@ public SessionResult Create (
   string content
 ) {
 ```
+
+A nested call that breaks keeps the same shape, so the inner closing
+parenthesis ends its own line before the outer one:
+
+```csharp
+string profile = Environment.GetFolderPath (
+  Environment.SpecialFolder.UserProfile
+);
+```
+
+`.editorconfig` has no option for this, so the format gate will not catch a
+violation. Scan for it by hand; see the scan in "Verification gates".
 
 ## Test policy: no back doors
 
@@ -99,6 +167,29 @@ needed internals to check the file format, so `InternalsVisibleTo` was
 added. Removing it forced the wrappers to be merged into `OmmSession`,
 which is both a smaller surface and one less indirection per call. If a
 test needs an internal type, the API is missing a seam.
+
+## Working method: think first, ask when surprised
+
+Read the surrounding code before changing it. A rule that looks like it
+applies everywhere usually has an exception the existing code already
+encodes.
+
+Do not hard-code a value that the caller or the file should supply. A magic
+string in a helper is a decision nobody can find later.
+
+When something behaves differently from what you expected, say so instead of
+compiling around it. Twice in this repository a "fix" was written before the
+surprise was reported, and both times the fix was wrong:
+
+- `Root` was converted to an auto-property to satisfy a Roslynator rule,
+  which silently broke the `default` case and failed two tests.
+- A case-insensitive section map was replaced with a span comparison before
+  checking what the reference implementation did, which would have changed
+  behavior rather than made it consistent.
+
+Use the question tool when a change has two defensible answers and the code
+does not decide between them. A formatting nit is not worth a question; a
+semantic change to the on-disk format or the public API is.
 
 ## Working method: do not script edits
 
@@ -153,6 +244,32 @@ Get-ChildItem src/Omm/*.cs, test/Omm/*.cs | ForEach-Object {
   Get-Content $_.FullName | ForEach-Object {
     $n++
     if ($_.Length -gt 80) { "$($_.Name):$n $($_.Length)" }
+  }
+}
+```
+
+The scan catches over-long lines but not a misplaced closing parenthesis.
+Check that separately, by walking each line that ends in `(` and confirming
+the matching `)` begins its own line:
+
+```powershell
+Get-ChildItem src/Omm/*.cs, test/Omm/*.cs | ForEach-Object {
+  $lines = Get-Content $_.FullName
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '\(\s*$') {
+      $depth = 0; $j = $i; $found = $false
+      while ($j -lt $lines.Count) {
+        foreach ($ch in $lines[$j].ToCharArray()) {
+          if ($ch -eq '(') { $depth++ }
+          elseif ($ch -eq ')') { $depth--; if ($depth -eq 0) { $found = $true; break } }
+        }
+        if ($found) { break }
+        $j++
+      }
+      if ($found -and $j -gt $i -and $lines[$j].Trim() -notmatch '^\)[;,]?$') {
+        "$($_.Name):$($i + 1) -> $($lines[$j].Trim())"
+      }
+    }
   }
 }
 ```

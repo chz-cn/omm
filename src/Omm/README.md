@@ -23,7 +23,7 @@ the root path.
   `OmmSession.SetSection`, and `OmmSession.RemoveSection` modify an
   existing session.
 - `OmmSession.GetStatus` reports the root and the session counts.
-- `Sections` is the ordered, case-insensitive map from section name to body
+- `Sections` is the ordered, exact-name map from section name to body
   returned by the readers. It is a struct, so read it in place.
 - `OmmConfiguration.GetConfigPath` and `OmmConfiguration.LoadRoot` expose
   the configuration lookup on their own.

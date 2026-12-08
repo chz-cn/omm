@@ -46,11 +46,12 @@ public static class OmmTimestamp {
 
     return !string.IsNullOrEmpty (text)
       && DateTime.TryParseExact (
-      text,
-      TimestampPattern,
-      CultureInfo.InvariantCulture,
-      DateTimeStyles.AdjustToUniversal
-        | DateTimeStyles.AssumeUniversal,
-      out value);
+        text,
+        TimestampPattern,
+        CultureInfo.InvariantCulture,
+        DateTimeStyles.AdjustToUniversal
+          | DateTimeStyles.AssumeUniversal,
+        out value
+      );
   }
 }

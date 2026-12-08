@@ -26,8 +26,9 @@ that exists whether or not any program is running.
 A `##` heading inside a session file, plus its body.
 
 Not a field with a fixed schema. The four default sections are a
-convention, not a constraint; any name is legal, and name matching ignores
-case while keeping the last spelling written.
+convention, not a constraint; any name is legal, and names are matched
+exactly, so `意图` and `Intent` are different sections and so are
+`Notes` and `notes`.
 
 Not a nested heading either. Only `##` starts a section, so `###` and
 deeper stay inside the current body. This is why content holding a `##`

@@ -14,6 +14,10 @@ namespace Omm;
 /// The version and variant positions are pinned because this type is only
 /// ever populated from <see cref="New"/>. Accepting other versions would
 /// admit values this library never produces.
+/// <para>
+/// Compare two identifiers with <see cref="Equals(SessionId)"/>; this type
+/// defines no equality operator.
+/// </para>
 /// </remarks>
 public readonly partial struct SessionId : IEquatable<SessionId> {
   private const string PatternV4 =
@@ -79,24 +83,6 @@ public readonly partial struct SessionId : IEquatable<SessionId> {
   /// <returns>A hyphenated lowercase identifier.</returns>
   public override string ToString ()
     => this._value.ToString ("D", CultureInfo.InvariantCulture);
-
-  /// <summary>
-  /// Compares two identifiers for equality.
-  /// </summary>
-  /// <param name="left">The left operand.</param>
-  /// <param name="right">The right operand.</param>
-  /// <returns><see langword="true"/> when both hold the same value.</returns>
-  public static bool operator == (SessionId left, SessionId right)
-    => left.Equals (right);
-
-  /// <summary>
-  /// Compares two identifiers for inequality.
-  /// </summary>
-  /// <param name="left">The left operand.</param>
-  /// <param name="right">The right operand.</param>
-  /// <returns><see langword="true"/> when the values differ.</returns>
-  public static bool operator != (SessionId left, SessionId right)
-    => !left.Equals (right);
 
   [GeneratedRegex (PatternV4, RegexOptions.CultureInvariant)]
   private static partial Regex Pattern ();

@@ -14,7 +14,8 @@ public sealed class OmmTimestampTests {
   public void Now_HasSecondPrecisionAndZulu ()
     => Assert.Matches (
       "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
-      OmmTimestamp.Now ());
+      OmmTimestamp.Now ()
+    );
 
   [Fact]
   public void Now_IsUtc () {
@@ -22,7 +23,8 @@ public sealed class OmmTimestampTests {
 
     Assert.Equal (DateTimeKind.Utc, parsed.Kind);
     Assert.True (
-      (DateTime.UtcNow - parsed).Duration () < TimeSpan.FromMinutes (1));
+      (DateTime.UtcNow - parsed).Duration () < TimeSpan.FromMinutes (1)
+    );
   }
 
   [Fact]

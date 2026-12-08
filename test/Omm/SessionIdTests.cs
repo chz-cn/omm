@@ -59,8 +59,8 @@ public sealed class SessionIdTests {
     _ = SessionId.TryParse (Text, out var left);
     _ = SessionId.TryParse (Text, out var right);
 
-    Assert.True (left == right);
-    Assert.False (left != right);
+    Assert.True (left.Equals (right));
+    Assert.False (left.Equals (default));
     Assert.Equal (left.GetHashCode (), right.GetHashCode ());
     Assert.Equal (left, right);
   }

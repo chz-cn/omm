@@ -142,9 +142,9 @@ var (only, sectionError) = session.Get (created.Meta.Id, "进展");
 // sectionError == OmmError.SectionNotFound when that section is absent
 ```
 
-Section lookup ignores case, and the stored spelling keeps whatever was
-last written. The indexer returns `null` for a missing section instead of
-throwing, so a read never needs a guard.
+Section names match exactly, so `Notes` and `notes` are two sections. The
+indexer returns `null` for a missing section instead of throwing, so a
+read never needs a guard.
 
 ## Archive
 

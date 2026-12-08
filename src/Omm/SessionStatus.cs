@@ -8,13 +8,18 @@ namespace Omm;
 /// <summary>
 /// Describes the configured memory root and the sessions it holds.
 /// </summary>
+/// <remarks>
+/// Compare two reports with <see cref="Equals(SessionStatus)"/>; this type
+/// defines no equality operator.
+/// </remarks>
 public readonly struct SessionStatus : IEquatable<SessionStatus> {
   internal SessionStatus (
     string root,
     string configPath,
     int total,
     int active,
-    string sessionsDirectory) {
+    string sessionsDirectory
+  ) {
     this.Root = root;
     this.ConfigPath = configPath;
     this.Total = total;
@@ -55,15 +60,12 @@ public readonly struct SessionStatus : IEquatable<SessionStatus> {
 
   /// <inheritdoc/>
   public bool Equals (SessionStatus other)
-    => this.Total == other.Total
-    && this.Active == other.Active
-    && string.Equals (this.Root, other.Root, StringComparison.Ordinal)
-    && string.Equals (
-      this.ConfigPath, other.ConfigPath, StringComparison.Ordinal)
-    && string.Equals (
-      this.SessionsDirectory,
-      other.SessionsDirectory,
-      StringComparison.Ordinal);
+    => this.Total.Equals (other.Total)
+    && this.Active.Equals (other.Active)
+    && this.Root.AsSpan ().SequenceEqual (other.Root)
+    && this.ConfigPath.AsSpan ().SequenceEqual (other.ConfigPath)
+    && this.SessionsDirectory.AsSpan ().SequenceEqual (
+      other.SessionsDirectory);
 
   /// <inheritdoc/>
   public override bool Equals (object? obj)
@@ -77,22 +79,4 @@ public readonly struct SessionStatus : IEquatable<SessionStatus> {
     this.Active,
     this.SessionsDirectory
   );
-
-  /// <summary>
-  /// Compares two status reports for equality.
-  /// </summary>
-  /// <param name="left">The left operand.</param>
-  /// <param name="right">The right operand.</param>
-  /// <returns><see langword="true"/> when every field matches.</returns>
-  public static bool operator == (SessionStatus left, SessionStatus right)
-    => left.Equals (right);
-
-  /// <summary>
-  /// Compares two status reports for inequality.
-  /// </summary>
-  /// <param name="left">The left operand.</param>
-  /// <param name="right">The right operand.</param>
-  /// <returns><see langword="true"/> when any field differs.</returns>
-  public static bool operator != (SessionStatus left, SessionStatus right)
-    => !left.Equals (right);
 }

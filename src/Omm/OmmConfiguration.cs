@@ -46,10 +46,12 @@ public static class OmmConfiguration {
     }
 
     string profile = Environment.GetFolderPath (
-      Environment.SpecialFolder.UserProfile);
+      Environment.SpecialFolder.UserProfile
+    );
 
     return Path.Combine (
-      profile, ConfigDirectory, ProductDirectory, ConfigFileName);
+      profile, ConfigDirectory, ProductDirectory, ConfigFileName
+    );
   }
 
   /// <summary>
@@ -93,7 +95,7 @@ public static class OmmConfiguration {
 
     var (resolved, error) = ReadRoot (raw);
 
-    if (error != OmmError.None) {
+    if (error is not OmmError.None) {
       return error;
     }
 
@@ -126,7 +128,7 @@ public static class OmmConfiguration {
 
       string value = element.GetString () ?? "";
 
-      return value.Length == 0
+      return value.Length is 0
         ? ("", OmmError.ConfigMalformed)
         : (value, OmmError.None);
     }

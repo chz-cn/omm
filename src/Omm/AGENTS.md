@@ -21,7 +21,7 @@
   in front-matter; preserve the exact layout.
 - `OmmError.cs` is the error vocabulary; add a member rather than folding a
   new failure into an existing one, because callers branch on it.
-- `Sections.cs` is the ordered, case-insensitive name-to-body map; it is a
+- `Sections.cs` is the ordered, exact-name-to-body map; it is a
   struct with no collection interface, so a boxed copy cannot detach it.
 - `SessionId.cs` validates lowercase UUIDv4 identifiers and pins the version
   and variant positions.

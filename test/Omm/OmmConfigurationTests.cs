@@ -37,7 +37,8 @@ public sealed class OmmConfigurationTests {
       Assert.EndsWith (
         Path.Combine (".config", "omm", "config.json"),
         path,
-        StringComparison.Ordinal);
+        StringComparison.Ordinal
+      );
     }
     finally {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);
@@ -114,7 +115,8 @@ public sealed class OmmConfigurationTests {
     using MemoryRoot root = new ();
 
     File.WriteAllText (
-      root.ConfigPath, /*lang=json,strict*/ "{\"root\": \"\"}");
+      root.ConfigPath, /*lang=json,strict*/ "{\"root\": \"\"}"
+    );
 
     var error = LoadFrom (root, out _);
 
@@ -129,7 +131,8 @@ public sealed class OmmConfigurationTests {
     string jsonPath = missing.Replace ("\\", "/", StringComparison.Ordinal);
 
     File.WriteAllText (
-      root.ConfigPath, $"{{\"root\": \"{jsonPath}\"}}");
+      root.ConfigPath, $"{{\"root\": \"{jsonPath}\"}}"
+    );
 
     var error = LoadFrom (root, out _);
 

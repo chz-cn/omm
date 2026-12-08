@@ -16,7 +16,8 @@ public readonly struct SessionResult {
   internal SessionResult (
     OmmError error,
     SessionMeta meta,
-    Sections sections) {
+    Sections sections
+  ) {
     this.Error = error;
     this.Meta = meta;
     this.Sections = sections;

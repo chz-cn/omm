@@ -11,6 +11,10 @@ namespace Omm;
 /// <remarks>
 /// This is the shape returned by listing, so it never carries a section
 /// field that would always be empty.
+/// <para>
+/// Compare two descriptions with <see cref="Equals(SessionMeta)"/>; this
+/// type defines no equality operator.
+/// </para>
 /// </remarks>
 public readonly struct SessionMeta : IEquatable<SessionMeta> {
   internal SessionMeta (
@@ -19,7 +23,8 @@ public readonly struct SessionMeta : IEquatable<SessionMeta> {
     string? title,
     string created,
     string updated,
-    string? archived) {
+    string? archived
+  ) {
     this.Id = id;
     this.Identity = identity;
     this.Title = title;
@@ -70,17 +75,16 @@ public readonly struct SessionMeta : IEquatable<SessionMeta> {
   /// Gets a value indicating whether the session is archived.
   /// </summary>
   /// <value><see langword="true"/> when an archive stamp is present.</value>
-  public bool IsArchived
-    => !string.IsNullOrEmpty (this.Archived);
+  public bool IsArchived => !string.IsNullOrEmpty (this.Archived);
 
   /// <inheritdoc/>
   public bool Equals (SessionMeta other)
-    => this.Id == other.Id
-    && string.Equals (this.Identity, other.Identity, StringComparison.Ordinal)
-    && string.Equals (this.Title, other.Title, StringComparison.Ordinal)
-    && string.Equals (this.Created, other.Created, StringComparison.Ordinal)
-    && string.Equals (this.Updated, other.Updated, StringComparison.Ordinal)
-    && string.Equals (this.Archived, other.Archived, StringComparison.Ordinal);
+    => this.Id.Equals (other.Id)
+    && this.Identity.AsSpan ().SequenceEqual (other.Identity)
+    && this.Title.AsSpan ().SequenceEqual (other.Title)
+    && this.Created.AsSpan ().SequenceEqual (other.Created)
+    && this.Updated.AsSpan ().SequenceEqual (other.Updated)
+    && this.Archived.AsSpan ().SequenceEqual (other.Archived);
 
   /// <inheritdoc/>
   public override bool Equals (object? obj)
@@ -95,22 +99,4 @@ public readonly struct SessionMeta : IEquatable<SessionMeta> {
     this.Updated,
     this.Archived
   );
-
-  /// <summary>
-  /// Compares two descriptions for equality.
-  /// </summary>
-  /// <param name="left">The left operand.</param>
-  /// <param name="right">The right operand.</param>
-  /// <returns><see langword="true"/> when every field matches.</returns>
-  public static bool operator == (SessionMeta left, SessionMeta right)
-    => left.Equals (right);
-
-  /// <summary>
-  /// Compares two descriptions for inequality.
-  /// </summary>
-  /// <param name="left">The left operand.</param>
-  /// <param name="right">The right operand.</param>
-  /// <returns><see langword="true"/> when any field differs.</returns>
-  public static bool operator != (SessionMeta left, SessionMeta right)
-    => !left.Equals (right);
 }

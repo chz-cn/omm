@@ -58,16 +58,20 @@ public readonly struct OmmSession {
   /// An absolute directory path, or an empty string when unbound.
   /// </value>
   public string SessionsDirectory
-    => this.Root.Length == 0
+    => this.Root.Length is 0
       ? ""
       : Path.Combine (this.Root, SessionsDirectoryName);
 
   /// <summary>
   /// The sections every new session starts with.
   /// </summary>
-  /// <value>Four names, in the order they appear in a new file.</value>
-  public static IReadOnlyList<string> DefaultSections { get; } =
-    ["意图", "决策", "边界", "进展"];
+  /// <value>
+  /// Four names, in the order they appear in a new file. Each access
+  /// returns a fresh list, so a caller may reorder or extend its copy
+  /// without affecting sessions created later.
+  /// </value>
+  public static List<string> DefaultSections
+    => ["意图", "决策", "边界", "进展"];
 
   /// <summary>
   /// Opens the memory root named by the configuration file.
@@ -82,7 +86,7 @@ public readonly struct OmmSession {
 
     var error = OmmConfiguration.TryLoadRoot (out string root);
 
-    if (error != OmmError.None) {
+    if (error is not OmmError.None) {
       return error;
     }
 
@@ -120,14 +124,16 @@ public readonly struct OmmSession {
   /// session is unbound.
   /// </returns>
   public string GetPath (SessionId id) {
-    if (this.Root.Length == 0) {
+    if (this.Root.Length is 0) {
       return "";
     }
 
     string text = id.ToString ();
 
     return Path.Combine (
-      Path.Combine (this.SessionsDirectory, text[..2]), text[2..] + ".md");
+      Path.Combine (this.SessionsDirectory, text[..2]),
+      text[2..] + ".md"
+    );
   }
 
   /// <summary>
@@ -142,7 +148,7 @@ public readonly struct OmmSession {
   public (List<SessionMeta> Sessions, OmmError Error) List () {
     var results = new List<SessionMeta> ();
 
-    if (this.Root.Length == 0) {
+    if (this.Root.Length is 0) {
       return (results, OmmError.Unbound);
     }
 
@@ -181,12 +187,12 @@ public readonly struct OmmSession {
 
         var (document, readError) = SessionDocument.Read (path, id);
 
-        if (document is null || readError != OmmError.None) {
+        if (document is null || readError is not OmmError.None) {
           continue;
         }
 
         if (SessionMetaFactory.Create (document, out var meta)
-          != OmmError.None) {
+          is not OmmError.None) {
           continue;
         }
 
@@ -233,7 +239,7 @@ public readonly struct OmmSession {
     }
 
     if (SessionMetaFactory.Create (document, out var meta)
-      != OmmError.None) {
+      is not OmmError.None) {
       return (default, OmmError.FrontMatterMissing);
     }
 
@@ -251,7 +257,7 @@ public readonly struct OmmSession {
     var only = new Sections ();
     var setError = only.Set (section, body ?? "");
 
-    if (setError != OmmError.None) {
+    if (setError is not OmmError.None) {
       return (default, setError);
     }
 
@@ -310,7 +316,7 @@ public readonly struct OmmSession {
       return (default, OmmError.ContentNull);
     }
 
-    if (this.Root.Length == 0) {
+    if (this.Root.Length is 0) {
       return (default, OmmError.Unbound);
     }
 
@@ -341,14 +347,14 @@ public readonly struct OmmSession {
     if (section is not null) {
       var setError = document.Sections.Set (section, Normalize (content));
 
-      if (setError != OmmError.None) {
+      if (setError is not OmmError.None) {
         return (default, setError);
       }
     }
 
     var writeError = document.Write ();
 
-    if (writeError != OmmError.None) {
+    if (writeError is not OmmError.None) {
       return (default, writeError);
     }
 
@@ -403,13 +409,13 @@ public readonly struct OmmSession {
 
     var setError = document.Sections.Set (section, merged);
 
-    if (setError != OmmError.None) {
+    if (setError is not OmmError.None) {
       return (default, setError);
     }
 
     var saveError = document.Save ();
 
-    if (saveError != OmmError.None) {
+    if (saveError is not OmmError.None) {
       return (default, saveError);
     }
 
@@ -441,7 +447,7 @@ public readonly struct OmmSession {
 
     var saveError = document.Save ();
 
-    if (saveError != OmmError.None) {
+    if (saveError is not OmmError.None) {
       return (default, saveError);
     }
 
@@ -483,7 +489,7 @@ public readonly struct OmmSession {
 
     var saveError = document.Save ();
 
-    if (saveError != OmmError.None) {
+    if (saveError is not OmmError.None) {
       return (default, saveError);
     }
 
@@ -525,13 +531,13 @@ public readonly struct OmmSession {
 
     var setError = document.Sections.Set (section, Normalize (content));
 
-    if (setError != OmmError.None) {
+    if (setError is not OmmError.None) {
       return (default, setError);
     }
 
     var saveError = document.Save ();
 
-    if (saveError != OmmError.None) {
+    if (saveError is not OmmError.None) {
       return (default, saveError);
     }
 
@@ -562,13 +568,13 @@ public readonly struct OmmSession {
 
     var removeError = document.Sections.Remove (section);
 
-    if (removeError != OmmError.None) {
+    if (removeError is not OmmError.None) {
       return (default, removeError);
     }
 
     var saveError = document.Save ();
 
-    if (saveError != OmmError.None) {
+    if (saveError is not OmmError.None) {
       return (default, saveError);
     }
 
@@ -586,13 +592,13 @@ public readonly struct OmmSession {
   public OmmError TryGetStatus (out SessionStatus status) {
     status = default;
 
-    if (this.Root.Length == 0) {
+    if (this.Root.Length is 0) {
       return OmmError.Unbound;
     }
 
     var (sessions, error) = this.List ();
 
-    if (error != OmmError.None) {
+    if (error is not OmmError.None) {
       return error;
     }
 
@@ -620,14 +626,14 @@ public readonly struct OmmSession {
   /// </summary>
   /// <returns>The root path, or a note when unbound.</returns>
   public override string ToString ()
-    => this.Root.Length == 0
+    => this.Root.Length is 0
       ? "{unbound}"
       : string.Create (CultureInfo.InvariantCulture, $"{this.Root}");
 
   private static (SessionResult Result, OmmError Error) FromDocument (
     SessionDocument document) {
     if (SessionMetaFactory.Create (document, out var meta)
-      != OmmError.None) {
+      is not OmmError.None) {
       return (default, OmmError.FrontMatterMissing);
     }
 
@@ -639,7 +645,7 @@ public readonly struct OmmSession {
 
   private (SessionDocument? Document, OmmError Error) ReadDocument (
     SessionId id) {
-    if (this.Root.Length == 0) {
+    if (this.Root.Length is 0) {
       return (null, OmmError.Unbound);
     }
 

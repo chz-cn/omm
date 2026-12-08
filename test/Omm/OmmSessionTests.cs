@@ -292,7 +292,8 @@ public sealed class OmmSessionTests {
     Assert.Equal (created.Meta.Created, appended.Meta.Created);
     Assert.True (
       string.CompareOrdinal (
-        appended.Meta.Updated, created.Meta.Updated) >= 0
+        appended.Meta.Updated, created.Meta.Updated
+      ) is >= 0
     );
   }
 
@@ -699,9 +700,14 @@ public sealed class OmmSessionTests {
 
     var id = created.Meta.Id;
 
-    Assert.Equal (OmmError.None, session.Append (id, "进展", "跑通第一轮").Error);
     Assert.Equal (
-      OmmError.None, session.SetSection (id, "决策", "用 C# 重写").Error);
+      OmmError.None,
+      session.Append (id, "进展", "跑通第一轮").Error
+    );
+    Assert.Equal (
+      OmmError.None,
+      session.SetSection (id, "决策", "用 C# 重写").Error
+    );
     Assert.Equal (OmmError.None, session.Retitle (id, "端到端改").Error);
     Assert.Equal (OmmError.None, session.SetArchived (id, true).Error);
 

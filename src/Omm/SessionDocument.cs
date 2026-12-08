@@ -40,7 +40,8 @@ internal sealed class SessionDocument {
     SessionId id,
     Dictionary<string, string> frontMatter,
     List<string> preamble,
-    Sections sections) {
+    Sections sections
+  ) {
     this.Path = path;
     this.Id = id;
     this.FrontMatter = frontMatter;
@@ -126,7 +127,7 @@ internal sealed class SessionDocument {
       return (null, OmmError.IoFailure);
     }
 
-    if (lines.Length == 0) {
+    if (lines.Length is 0) {
       return (null, OmmError.SessionFileEmpty);
     }
 
@@ -136,7 +137,8 @@ internal sealed class SessionDocument {
     int start = 0;
 
     if (string.Equals (
-      lines[0].Trim (), FrontMatterFence, StringComparison.Ordinal)) {
+      lines[0].Trim (), FrontMatterFence, StringComparison.Ordinal
+    )) {
       int index = 1;
       bool closed = false;
 
@@ -144,7 +146,8 @@ internal sealed class SessionDocument {
         string line = lines[index];
 
         if (string.Equals (
-          line.Trim (), FrontMatterFence, StringComparison.Ordinal)) {
+          line.Trim (), FrontMatterFence, StringComparison.Ordinal
+        )) {
           closed = true;
           index++;
           break;
@@ -194,7 +197,8 @@ internal sealed class SessionDocument {
     SessionId id,
     string title,
     string identity,
-    IReadOnlyList<string> defaultSections) {
+    List<string> defaultSections
+  ) {
     string now = OmmTimestamp.Now ();
 
     Dictionary<string, string> frontMatter =
@@ -211,7 +215,8 @@ internal sealed class SessionDocument {
     }
 
     return new SessionDocument (
-      path, id, frontMatter, [TitlePrefix + title], sections);
+      path, id, frontMatter, [TitlePrefix + title], sections
+    );
   }
 
   /// <summary>
@@ -220,7 +225,8 @@ internal sealed class SessionDocument {
   /// <returns>The title text without the heading marker.</returns>
   public string? GetTitle () {
     string? heading = this.Preamble.Find (
-      (line) => line.StartsWith (TitlePrefix, StringComparison.Ordinal));
+      (line) => line.StartsWith (TitlePrefix, StringComparison.Ordinal)
+    );
 
     return heading?[TitlePrefix.Length..].Trim ();
   }
@@ -232,7 +238,8 @@ internal sealed class SessionDocument {
   public void SetTitle (string title) {
     for (int index = 0; index < this.Preamble.Count; index++) {
       if (this.Preamble[index].StartsWith (
-        TitlePrefix, StringComparison.Ordinal)) {
+        TitlePrefix, StringComparison.Ordinal
+      )) {
         this.Preamble[index] = TitlePrefix + title;
         return;
       }
@@ -322,20 +329,23 @@ internal sealed class SessionDocument {
     output.Add ("");
     output.AddRange (this.Preamble);
 
-    foreach (var section in this._sections.ToList ()) {
-      output.Add ("");
-      output.Add (SectionPrefix + section.Key);
+    foreach (string name in this._sections.Keys) {
+      string body = this._sections[name] ?? "";
 
-      if (section.Value.Length > 0) {
+      output.Add ("");
+      output.Add (SectionPrefix + name);
+
+      if (body.Length > 0) {
         output.Add ("");
-        output.AddRange (section.Value.Split ('\n'));
+        output.AddRange (body.Split ('\n'));
       }
     }
 
     string text = string.Join ("\n", Compress (output));
     string directory = System.IO.Path.GetDirectoryName (this.Path) ?? ".";
     string temporary = System.IO.Path.Combine (
-      directory, ".omm-tmp-" + Guid.NewGuid ().ToString ("N"));
+      directory, ".omm-tmp-" + Guid.NewGuid ().ToString ("N")
+    );
 
     try {
       _ = Directory.CreateDirectory (directory);
@@ -393,7 +403,7 @@ internal sealed class SessionDocument {
       return false;
     }
 
-    if (line.Length == 2) {
+    if (line.Length is 2) {
       return false;
     }
 
@@ -405,7 +415,7 @@ internal sealed class SessionDocument {
 
     string trimmed = line[2..].Trim ();
 
-    if (trimmed.Length == 0) {
+    if (trimmed.Length is 0) {
       return false;
     }
 

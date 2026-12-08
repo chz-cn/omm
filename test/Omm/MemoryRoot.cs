@@ -44,9 +44,10 @@ public sealed class MemoryRoot : IDisposable {
   public OmmSession Open () {
     var error = OmmSession.TryOpen (this.Path, out var session);
 
-    if (error != OmmError.None) {
+    if (error is not OmmError.None) {
       throw new InvalidOperationException (
-        $"测试根目录无法打开：{error}");
+        $"测试根目录无法打开：{error}"
+      );
     }
 
     return session;

@@ -21,7 +21,9 @@ internal static class SessionMetaFactory {
   /// absent or empty.
   /// </returns>
   internal static OmmError Create (
-    SessionDocument document, out SessionMeta meta) {
+    SessionDocument document,
+    out SessionMeta meta
+  ) {
     meta = default;
 
     if (!document.TryGetRequired ("identity", out string identity)) {

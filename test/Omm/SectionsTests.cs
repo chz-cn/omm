@@ -1,8 +1,6 @@
 // Copyright (c) 2026 chz-cn
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Linq;
-
 using Omm;
 
 using Xunit;
@@ -42,24 +40,16 @@ public sealed class SectionsTests {
   }
 
   [Fact]
-  public void Set_MatchesNamesCaseInsensitively () {
+  public void Set_TreatsDifferentCasingAsSeparateSections () {
     var sections = new Sections ();
 
     _ = sections.Set ("Case", "1");
     _ = sections.Set ("case", "2");
 
-    Assert.Equal (1, sections.Count);
-    Assert.Equal ("2", sections["CASE"]);
-  }
-
-  [Fact]
-  public void Set_AdoptsTheLatestSpelling () {
-    var sections = new Sections ();
-
-    _ = sections.Set ("Case", "1");
-    _ = sections.Set ("case", "2");
-
-    Assert.Equal ("case", sections.Keys.Single ());
+    Assert.Equal (2, sections.Count);
+    Assert.Equal ("1", sections["Case"]);
+    Assert.Equal ("2", sections["case"]);
+    Assert.Null (sections["CASE"]);
   }
 
   [Fact]
@@ -86,13 +76,14 @@ public sealed class SectionsTests {
   }
 
   [Fact]
-  public void Remove_MatchesCaseInsensitively () {
+  public void Remove_RequiresTheExactName () {
     var sections = new Sections ();
 
     _ = sections.Set ("Case", "1");
     _ = sections.Remove ("CASE");
 
-    Assert.Equal (0, sections.Count);
+    Assert.Equal (1, sections.Count);
+    Assert.True (sections.ContainsKey ("Case"));
   }
 
   [Theory]
@@ -146,39 +137,35 @@ public sealed class SectionsTests {
   }
 
   [Fact]
-  public void ToList_PairsNamesWithBodies () {
+  public void Keys_HoldNamesInFileOrder () {
     var sections = new Sections ();
 
     _ = sections.Set ("甲", "1");
     _ = sections.Set ("乙", "2");
 
-    var pairs = sections.ToList ();
-
-    Assert.Equal (2, pairs.Count);
-    Assert.Equal ("甲", pairs[0].Key);
-    Assert.Equal ("1", pairs[0].Value);
-    Assert.Equal ("乙", pairs[1].Key);
-    Assert.Equal ("2", pairs[1].Value);
+    Assert.Equal (["甲", "乙"], sections.Keys);
+    Assert.Equal ("1", sections["甲"]);
+    Assert.Equal ("2", sections["乙"]);
   }
 
   [Fact]
-  public void ToList_OnDefaultReturnsEmpty () {
+  public void Keys_OnDefaultAreEmpty () {
     Sections sections = default;
 
-    Assert.Empty (sections.ToList ());
+    Assert.Empty (sections.Keys);
   }
 
   [Fact]
-  public void ToList_IsDetachedFromLaterMutation () {
+  public void Remove_LeavesOtherSectionsIntact () {
     var sections = new Sections ();
 
     _ = sections.Set ("甲", "1");
 
-    var snapshot = sections.ToList ();
-
+    _ = sections.Remove ("甲");
     _ = sections.Set ("乙", "2");
 
-    _ = Assert.Single (snapshot);
+    _ = Assert.Single (sections.Keys);
+    Assert.Null (sections["甲"]);
   }
 
   [Fact]
@@ -204,7 +191,8 @@ public sealed class SectionsTests {
     var sections = new Sections ();
 
     Assert.Equal (
-      OmmError.SectionNameInvalid, sections.Set (name, "x"));
+      OmmError.SectionNameInvalid, sections.Set (name, "x")
+    );
   }
 
   [Fact]
