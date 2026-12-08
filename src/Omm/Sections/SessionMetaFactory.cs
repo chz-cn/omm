@@ -3,7 +3,7 @@
 
 using System.Collections.Generic;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Builds <see cref="SessionMeta"/> from a parsed document.

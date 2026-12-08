@@ -23,6 +23,7 @@ Then open the root:
 
 ```csharp
 using Omm;
+using Omm.Sections;
 
 if (OmmSession.TryOpen (out var session) != OmmError.None) {
   return;
@@ -43,9 +44,9 @@ an unbound session returns `OmmError.Unbound`.
 
 ## Create a session
 
-A new session starts with four empty sections: `意图`, `决策`, `边界`, and
-`进展`. Supply a title and an identity; the identity is never inferred from
-configuration.
+A new session starts with no sections. Omm does not decide what a session
+should contain; supply a title and an identity, and add sections as you
+need them. The identity is never inferred from configuration.
 
 ```csharp
 var (created, error) = session.Create ("记忆系统设计", "deepseek-v4-flash");
@@ -56,12 +57,20 @@ if (error != OmmError.None) {
 }
 ```
 
-To fill a section as part of creation, pass its name and body:
+To create the session with one section already filled, pass its name and
+body:
 
 ```csharp
 var (seeded, seedError) = session.Create (
-  "记忆系统设计", "deepseek-v4-flash", "意图", "跨 harness 的会话记忆");
+  "记忆系统设计",
+  "deepseek-v4-flash",
+  "意图",
+  "跨 harness 的会话记忆"
+);
 ```
+
+Any further section is added by `Append` or `SetSection`, which create the
+section when it is absent.
 
 ## Append and replace
 
@@ -178,7 +187,7 @@ Console.WriteLine ($"{status.Active} active of {status.Total}");
 ## Value types
 
 Every type that carries data is a struct, so reading does not allocate.
-`Sections` owns its backing storage, so do not copy it out and mutate the
+`Section` owns its backing storage, so do not copy it out and mutate the
 copy; call `OmmSession.SetSection` instead, which writes through to disk.
 
 ## Next

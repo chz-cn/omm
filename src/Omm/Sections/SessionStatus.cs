@@ -3,7 +3,7 @@
 
 using System;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Describes the configured memory root and the sessions it holds.

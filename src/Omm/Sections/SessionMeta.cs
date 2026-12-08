@@ -3,7 +3,7 @@
 
 using System;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Describes a session without exposing its section bodies.

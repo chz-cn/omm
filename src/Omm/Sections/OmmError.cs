@@ -1,7 +1,7 @@
 // Copyright (c) 2026 chz-cn
 // SPDX-License-Identifier: Apache-2.0
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Every way an operation can fail.

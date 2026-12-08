@@ -25,10 +25,10 @@ that exists whether or not any program is running.
 
 A `##` heading inside a session file, plus its body.
 
-Not a field with a fixed schema. The four default sections are a
-convention, not a constraint; any name is legal, and names are matched
-exactly, so `意图` and `Intent` are different sections and so are
-`Notes` and `notes`.
+Not a field with a fixed schema. There are no default sections: a new
+session starts with none, and the caller adds whichever it wants. Any name
+is legal, and names are matched exactly, so `意图` and `Intent` are
+different sections and so are `Notes` and `notes`.
 
 Not a nested heading either. Only `##` starts a section, so `###` and
 deeper stay inside the current body. This is why content holding a `##`

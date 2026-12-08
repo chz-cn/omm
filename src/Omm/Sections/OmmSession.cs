@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Every session operation, bound to one memory root.
@@ -61,17 +61,6 @@ public readonly struct OmmSession {
     => this.Root.Length is 0
       ? ""
       : Path.Combine (this.Root, SessionsDirectoryName);
-
-  /// <summary>
-  /// The sections every new session starts with.
-  /// </summary>
-  /// <value>
-  /// Four names, in the order they appear in a new file. Each access
-  /// returns a fresh list, so a caller may reorder or extend its copy
-  /// without affecting sessions created later.
-  /// </value>
-  public static List<string> DefaultSections
-    => ["意图", "决策", "边界", "进展"];
 
   /// <summary>
   /// Opens the memory root named by the configuration file.
@@ -228,7 +217,7 @@ public readonly struct OmmSession {
   /// </returns>
   public (SessionResult Result, OmmError Error) Get (
     SessionId id, string? section) {
-    if (section is not null && !Sections.IsNameValid (section)) {
+    if (section is not null && !Section.IsNameValid (section)) {
       return (default, OmmError.SectionNameInvalid);
     }
 
@@ -254,7 +243,7 @@ public readonly struct OmmSession {
       return (default, OmmError.SectionNotFound);
     }
 
-    var only = new Sections ();
+    var only = new Section ();
     var setError = only.Set (section, body ?? "");
 
     if (setError is not OmmError.None) {
@@ -300,15 +289,15 @@ public readonly struct OmmSession {
     string? section,
     string? content
   ) {
-    if (title is null || !Sections.IsNameValid (title)) {
+    if (title is null || !Section.IsNameValid (title)) {
       return (default, OmmError.TitleInvalid);
     }
 
-    if (identity is null || !Sections.IsNameValid (identity)) {
+    if (identity is null || !Section.IsNameValid (identity)) {
       return (default, OmmError.IdentityInvalid);
     }
 
-    if (section is not null && !Sections.IsNameValid (section)) {
+    if (section is not null && !Section.IsNameValid (section)) {
       return (default, OmmError.SectionNameInvalid);
     }
 
@@ -340,9 +329,7 @@ public readonly struct OmmSession {
       }
     }
 
-    var document = SessionDocument.Create (
-      path, id, title, identity, DefaultSections
-    );
+    var document = SessionDocument.Create (path, id, title, identity);
 
     if (section is not null) {
       var setError = document.Sections.Set (section, Normalize (content));
@@ -376,7 +363,7 @@ public readonly struct OmmSession {
     string? section,
     string? content
   ) {
-    if (section is null || !Sections.IsNameValid (section)) {
+    if (section is null || !Section.IsNameValid (section)) {
       return (default, OmmError.SectionNameInvalid);
     }
 
@@ -433,7 +420,7 @@ public readonly struct OmmSession {
   /// </returns>
   public (SessionResult Result, OmmError Error) Retitle (
     SessionId id, string? title) {
-    if (title is null || !Sections.IsNameValid (title)) {
+    if (title is null || !Section.IsNameValid (title)) {
       return (default, OmmError.TitleInvalid);
     }
 
@@ -511,7 +498,7 @@ public readonly struct OmmSession {
     string? section,
     string? content
   ) {
-    if (section is null || !Sections.IsNameValid (section)) {
+    if (section is null || !Section.IsNameValid (section)) {
       return (default, OmmError.SectionNameInvalid);
     }
 
@@ -556,7 +543,7 @@ public readonly struct OmmSession {
   /// </returns>
   public (SessionResult Result, OmmError Error) RemoveSection (
     SessionId id, string? section) {
-    if (section is null || !Sections.IsNameValid (section)) {
+    if (section is null || !Section.IsNameValid (section)) {
       return (default, OmmError.SectionNameInvalid);
     }
 

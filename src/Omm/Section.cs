@@ -5,10 +5,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
+using Omm.Sections;
+
 namespace Omm;
 
 /// <summary>
-/// An ordered collection of named sections, matched exactly.
+/// The bodies of a session's sections, in file order.
 /// </summary>
 /// <remarks>
 /// This is a mutable value type. Pass it by <see langword="ref"/> when
@@ -31,7 +33,7 @@ namespace Omm;
 /// collection through a <see langword="ref"/> property.
 /// </para>
 /// </remarks>
-public struct Sections {
+public struct Section {
   private const int InitialCapacity = 8;
 
   private List<string>? _names;

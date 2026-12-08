@@ -4,7 +4,7 @@
 using System;
 using System.IO;
 
-using Omm;
+using Omm.Sections;
 
 using Xunit;
 

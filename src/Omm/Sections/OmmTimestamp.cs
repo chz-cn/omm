@@ -4,7 +4,7 @@
 using System;
 using System.Globalization;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Produces and validates the timestamp format used in session files.

@@ -5,7 +5,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Locates and reads the configuration that names the memory root.

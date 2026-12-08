@@ -1,7 +1,7 @@
 // Copyright (c) 2026 chz-cn
 // SPDX-License-Identifier: Apache-2.0
 
-using Omm;
+using Omm.Sections;
 
 using Xunit;
 

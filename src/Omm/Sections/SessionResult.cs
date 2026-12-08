@@ -1,14 +1,14 @@
 // Copyright (c) 2026 chz-cn
 // SPDX-License-Identifier: Apache-2.0
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Describes one session together with its section bodies.
 /// </summary>
 /// <remarks>
 /// The section collection is a value type, so it is reachable through the
-/// result without an extra allocation. Read it through <see cref="Sections"/>;
+/// result without an extra allocation. Read it through <see cref="Section"/>;
 /// do not copy the collection out and mutate it, because changes would not
 /// reach the document.
 /// </remarks>
@@ -16,7 +16,7 @@ public readonly struct SessionResult {
   internal SessionResult (
     OmmError error,
     SessionMeta meta,
-    Sections sections
+    Section sections
   ) {
     this.Error = error;
     this.Meta = meta;
@@ -49,5 +49,5 @@ public readonly struct SessionResult {
   /// section or the single section that was requested. Empty when
   /// <see cref="Error"/> is not <see cref="OmmError.None"/>.
   /// </value>
-  public Sections Sections { get; }
+  public Section Sections { get; }
 }

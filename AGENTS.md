@@ -4,7 +4,7 @@
 
 - Architecture map:
   - `src/Omm/x.csproj` builds the .NET 10 `Omm` library assembly, a session memory manager that reads and writes Markdown session files under a configured root.
-  - Within the library, `OmmSession` is the single entry point and is a value type holding only the root path; it creates, reads, edits, archives, and reports on sessions directly. `OmmConfiguration` resolves the root, `SessionDocument` parses and writes one file, `Sections` is the ordered section map, `OmmError` is the error vocabulary every operation returns, and `SessionMeta`, `SessionResult`, and `SessionStatus` are the returned value types.
+  - Within the library, `OmmSession` is the single entry point and is a value type holding only the root path; it creates, reads, edits, archives, and reports on sessions directly. `OmmConfiguration` resolves the root, `SessionDocument` parses and writes one file, `Section` is the ordered section map, `OmmError` is the error vocabulary every operation returns, and `SessionMeta`, `SessionResult`, and `SessionStatus` are the returned value types. The `Omm` namespace holds `Section` alone; every other type lives in `Omm.Sections`.
   - Nothing in the library throws; failures come back as an `OmmError` value beside the result.
   - `test/Omm/x.csproj` is the Microsoft Testing Platform test executable and references the library.
   - `Omm.slnx` groups the library and test projects for root-level builds.
@@ -71,7 +71,7 @@
 
 ## Common tasks
 
-- Minimum targeted test: `dotnet test test/Omm/x.csproj --no-restore --filter-class Test.SectionsTests` runs only the section map test class.
+- Minimum targeted test: `dotnet test test/Omm/x.csproj --no-restore --filter-class Test.SectionTests` runs only the section map test class.
 - Full build: run `dotnet build` from the repository root to restore and build the solution.
 - Full test suite: `dotnet test test/Omm/x.csproj --no-restore` runs all tests; the solution file itself is not a test project.
 - Formatting check: `dotnet format Omm.slnx --verify-no-changes --no-restore` checks formatting against `.editorconfig` without writing changes.

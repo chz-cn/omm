@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Omm;
+using Omm.Sections;
 
 using Xunit;
 
 namespace Test;
 
-public sealed class SectionsTests {
+public sealed class SectionTests {
   [Fact]
   public void Default_IsEmpty () {
-    Sections sections = default;
+    Section sections = default;
 
     Assert.Equal (0, sections.Count);
     Assert.True (sections.IsEmpty);
@@ -19,7 +20,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Set_KeepsInsertionOrder () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "1");
     _ = sections.Set ("乙", "2");
@@ -30,7 +31,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Set_ReplacesExistingBody () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "旧");
     _ = sections.Set ("甲", "新");
@@ -41,7 +42,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Set_TreatsDifferentCasingAsSeparateSections () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("Case", "1");
     _ = sections.Set ("case", "2");
@@ -54,7 +55,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Set_HandlesUnicodeNames () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("意图", "验证迁移");
 
@@ -64,7 +65,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Remove_DropsSectionAndKeepsOrder () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "1");
     _ = sections.Set ("乙", "2");
@@ -77,7 +78,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Remove_RequiresTheExactName () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("Case", "1");
     _ = sections.Remove ("CASE");
@@ -89,7 +90,7 @@ public sealed class SectionsTests {
   [Theory]
   [InlineData ("乙")]
   public void Remove_MissingSectionIsNotAnError (string name) {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "1");
     _ = sections.Set ("丙", "2");
@@ -100,7 +101,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Remove_AgainstDefaultDoesNothing () {
-    Sections sections = default;
+    Section sections = default;
 
     var error = sections.Remove ("甲");
 
@@ -110,7 +111,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void TryGetValue_ReportsPresence () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "正文");
 
@@ -121,7 +122,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Indexer_ReturnsNullForMissingName () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "1");
 
@@ -131,14 +132,14 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Indexer_ReturnsNullOnDefault () {
-    Sections sections = default;
+    Section sections = default;
 
     Assert.Null (sections["甲"]);
   }
 
   [Fact]
   public void Keys_HoldNamesInFileOrder () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "1");
     _ = sections.Set ("乙", "2");
@@ -150,14 +151,14 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Keys_OnDefaultAreEmpty () {
-    Sections sections = default;
+    Section sections = default;
 
     Assert.Empty (sections.Keys);
   }
 
   [Fact]
   public void Remove_LeavesOtherSectionsIntact () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     _ = sections.Set ("甲", "1");
 
@@ -170,14 +171,14 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Set_RejectsNullName () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     Assert.Equal (OmmError.SectionNameInvalid, sections.Set (null, "x"));
   }
 
   [Fact]
   public void Set_RejectsNullContent () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     Assert.Equal (OmmError.ContentNull, sections.Set ("甲", null));
   }
@@ -188,7 +189,7 @@ public sealed class SectionsTests {
   [InlineData ("甲\n乙")]
   [InlineData ("甲\r乙")]
   public void Set_RejectsUnwritableNames (string name) {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     Assert.Equal (
       OmmError.SectionNameInvalid, sections.Set (name, "x")
@@ -197,7 +198,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Set_RejectsNothingOnEmptyContent () {
-    var sections = new Sections ();
+    var sections = new Section ();
 
     Assert.Equal (OmmError.None, sections.Set ("甲", ""));
     Assert.Equal ("", sections["甲"]);
@@ -205,7 +206,7 @@ public sealed class SectionsTests {
 
   [Fact]
   public void Set_OnDefaultInitializesBackingStorage () {
-    Sections sections = default;
+    Section sections = default;
 
     Assert.Equal (OmmError.None, sections.Set ("甲", "1"));
     Assert.Equal (1, sections.Count);

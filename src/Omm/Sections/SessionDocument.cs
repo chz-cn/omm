@@ -7,7 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Represents one session file and its parsed parts.
@@ -33,14 +33,14 @@ internal sealed class SessionDocument {
   private const string SectionPrefix = "## ";
   private const string TitlePrefix = "# ";
 
-  private Sections _sections;
+  private Section _sections;
 
   private SessionDocument (
     string path,
     SessionId id,
     Dictionary<string, string> frontMatter,
     List<string> preamble,
-    Sections sections
+    Section sections
   ) {
     this.Path = path;
     this.Id = id;
@@ -73,7 +73,7 @@ internal sealed class SessionDocument {
   /// Gets the session sections, by reference so mutations reach the file.
   /// </summary>
   /// <value>A live reference to the parsed sections.</value>
-  public ref Sections Sections => ref this._sections;
+  public ref Section Sections => ref this._sections;
 
   /// <summary>
   /// Determines whether a line would read back as a section heading.
@@ -186,18 +186,16 @@ internal sealed class SessionDocument {
   /// <param name="id">The identifier for the session.</param>
   /// <param name="title">The session title.</param>
   /// <param name="identity">The owning identity.</param>
-  /// <param name="defaultSections">
-  /// The section names to create as empty headings.
-  /// </param>
   /// <returns>
-  /// A document that has not been written yet.
+  /// A document that has not been written yet, with no sections. The
+  /// caller adds whichever sections it wants, so the library never decides
+  /// what a session should contain.
   /// </returns>
   public static SessionDocument Create (
     string path,
     SessionId id,
     string title,
-    string identity,
-    List<string> defaultSections
+    string identity
   ) {
     string now = OmmTimestamp.Now ();
 
@@ -208,14 +206,8 @@ internal sealed class SessionDocument {
         [UpdatedKey] = now,
       };
 
-    Sections sections = new ();
-
-    foreach (string name in defaultSections) {
-      _ = sections.Set (name, "");
-    }
-
     return new SessionDocument (
-      path, id, frontMatter, [TitlePrefix + title], sections
+      path, id, frontMatter, [TitlePrefix + title], new Section ()
     );
   }
 
@@ -363,10 +355,10 @@ internal sealed class SessionDocument {
     return OmmError.None;
   }
 
-  private static (List<string> Preamble, Sections Sections)
+  private static (List<string> Preamble, Section Sections)
     SplitSections (List<string> lines) {
     List<string> preamble = [];
-    Sections sections = new ();
+    Section sections = new ();
     string? currentName = null;
     List<string> currentLines = [];
 

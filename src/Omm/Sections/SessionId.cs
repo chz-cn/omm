@@ -5,7 +5,7 @@ using System;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace Omm;
+namespace Omm.Sections;
 
 /// <summary>
 /// Identifies a session. Only lowercase UUIDv4 values are valid.

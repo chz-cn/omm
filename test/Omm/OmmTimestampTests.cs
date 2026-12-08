@@ -3,7 +3,7 @@
 
 using System;
 
-using Omm;
+using Omm.Sections;
 
 using Xunit;
 
