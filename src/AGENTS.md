@@ -3,7 +3,9 @@
 ## Directory map
 
 - `Omm/x.csproj` builds the .NET 10 library assembly `Omm.dll`; it declares the package analyzers and the assembly identity.
-- `Omm/` holds the library source files; namespace `Omm` maps to this folder. See `Omm/AGENTS.md` for file-level rules and local analyzer exceptions.
+- `Omm/` holds the library sources; see `Omm/AGENTS.md` for file-level rules and local analyzer exceptions. The folder splits into two namespaces:
+  - `Omm/Section.cs` is the only file in namespace `Omm`.
+  - `Omm/Sections/` holds every other type in namespace `Omm.Sections`; see `Omm/Sections/AGENTS.md` for that folder's rules.
 - The library is delivered as an assembly, not a NuGet package: `IsPackable` stays `false` and no publishing metadata belongs here.
 
 ## Coordination
@@ -14,6 +16,7 @@
 
 - Treat every public type as part of the consumable assembly surface; renaming or removing one is a breaking change for downstream projects.
 - Keep the analyzer package set aligned with `test/Omm/x.csproj` so source and tests report the same diagnostics.
+- Keep a folder and its namespace in step. `dotnet_style_namespace_match_folder` requires the namespace to match the folder path, so moving a file into a new subfolder also changes its namespace and its callers' `using` directives.
 
 ## Special file standards
 

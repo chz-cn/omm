@@ -3,35 +3,19 @@
 ## Directory map
 
 - Architecture map:
+  - `Section` is the ordered, exact-name map from section name to body. It
+    is the only type in namespace `Omm`.
   - `OmmSession` is the single entry point and the only type that touches
-    the file system. It holds the root path and creates, reads, edits,
-    archives, and reports on sessions directly.
-  - `OmmConfiguration` resolves the memory root from a JSON file;
-    `SessionDocument` parses and writes one Markdown file;
-    `Section` holds the ordered section map.
-  - `OmmError` is the error vocabulary every operation returns.
+    the file system; `OmmConfiguration` resolves the memory root,
+    `SessionDocument` parses and writes one file, and `OmmError` is the
+    error vocabulary. These live in `Omm.Sections`.
   - `SessionMeta`, `SessionResult`, and `SessionStatus` are the value types
-    the operations return.
-  - The `Omm` namespace holds only `Section`. Everything else lives in
-    `Omm.Sections`, so a caller imports both to use the library.
+    the operations return; they also live in `Omm.Sections`.
 - `Section.cs` is the ordered, exact-name-to-body map; it is a struct with
-  no collection interface, so a boxed copy cannot detach it.
-- `Sections/OmmSession.cs` implements every operation on sessions; preserve
-  the file format because the Markdown file, not this library, is the
-  source of truth.
-- `Sections/OmmConfiguration.cs` locates and reads the configuration; keep
-  the failure paths explicit rather than guessing a root.
-- `Sections/OmmTimestamp.cs` produces and parses the UTC second-precision
-  stamp used in front-matter; preserve the exact layout.
-- `Sections/OmmError.cs` is the error vocabulary; add a member rather than
-  folding a new failure into an existing one, because callers branch on it.
-- `Sections/SessionId.cs` validates lowercase UUIDv4 identifiers and pins
-  the version and variant positions.
-- `Sections/SessionDocument.cs` is internal and parses or writes a single
-  file; writes always replace the file through a temporary file and a
-  rename.
-- `Sections/SessionMetaFactory.cs` is internal and projects front-matter
-  onto `SessionMeta`.
+  no collection interface, so a boxed copy cannot detach it. Names are
+  compared ordinally, so `Notes` and `notes` are two sections.
+- `Sections/` holds every other type in namespace `Omm.Sections`; see
+  `Sections/AGENTS.md` for that folder's rules.
 - `.editorconfig` contains local analyzer exceptions; keep suppressions
   narrowly scoped.
 - `x.csproj` defines the assembly identity and analyzer references.
@@ -41,46 +25,42 @@
 - Coordinate public API changes with the owners of `test/Omm` and
   `docfx/guide` because tests and user documentation depend on the library
   contract.
+- Coordinate changes to `Section.cs` with the owner of `Sections/`, because
+  the two namespaces import each other and a rename changes both sides.
 
 ## Working rules
 
 - Keep every data-carrying type a value type. Structs passed by value are
   the intended shape here; do not convert one to a class for convenience.
+- Keep this folder and its namespace in step. `dotnet_style_namespace_match_folder`
+  ties the namespace to the folder path, so a file added here is in `Omm`.
+  `Section.cs` is the only type in `Omm`; a second one would defeat the
+  split, so put a new type in `Sections/` instead.
 - Do not add `InternalsVisibleTo`. Every behavior must be reachable through
   the public API; if a test needs an internal type, the API is missing a
   seam, so widen the public surface instead.
 - Do not throw. Every failure is an `OmmError` value: an operation that
   returns a session returns `(SessionResult, OmmError)`, one that returns a
   scalar returns `(T, OmmError)`, and one with a single outcome uses
-  `TryX (out T)`. Catch `IOException` and `UnauthorizedAccessException` at
-  the boundary and map them to `OmmError.IoFailure`; a `throw` may not
-  escape this assembly.
+  `TryX (out T)`. A lookup that can simply miss returns `null`, as the
+  `Section` indexer does.
 - Keep conditionals to short arms. An if/else that assigns a merged value
   stays a statement rather than becoming a nested conditional expression.
-- Preserve the on-disk format exactly. Existing session files are the
-  source of truth, and the reference implementation must produce the same
-  bytes for the same operations.
-- Do not decide what a session contains. A new session starts with no
-  sections, and the caller names each one; a built-in default list is the
-  same mistake as inferring an identity from configuration.
-- Keep the namespace layout: `Omm` holds `Section` only, and new types go
-  under `Omm.Sections` in the `Sections/` directory. The analyzer setting
-  `dotnet_style_namespace_match_folder` ties the namespace to the folder
-  name, so a move must update both together.
+- Preserve the on-disk format exactly. `Section` decides the section order
+  and the heading text that `SessionDocument` writes, so a change to name
+  matching alters existing files.
 
 ## Special file standards
 
+- `Section.cs` backs its storage with lazily initialized fields, so a
+  mutation reached through a property that *copies* the struct is discarded.
+  `SessionDocument.Sections` is therefore a `ref` property. Keep it that
+  way; a normal property silently loses the first section added to an empty
+  session.
 - `x.csproj` carries `AssemblyName` and `RootNamespace`; both must stay
   `Omm` because consumers reference the assembly by that name.
-- `.editorconfig` contains library-specific analyzer suppressions; keep
-  them narrowly scoped so broad exclusions do not hide unrelated
-  diagnostics.
-- `Sections/OmmSession.cs` performs the only file-system writes; preserve
-  the temporary-file-and-rename step because hard-link snapshots of the
-  session directory depend on files never being modified in place.
-- `Sections/SessionDocument.cs` decides the exact bytes written; changing
-  the section or front-matter layout alters files the reference
-  implementation also reads.
+- `.editorconfig` contains library-specific analyzer suppressions; keep them
+  narrowly scoped so broad exclusions do not hide unrelated diagnostics.
 
 ## Common tasks
 
