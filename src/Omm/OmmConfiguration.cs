@@ -55,50 +55,64 @@ public static class OmmConfiguration {
   /// <summary>
   /// Reads the configuration and resolves the memory root.
   /// </summary>
-  /// <returns>An absolute directory path that exists.</returns>
-  /// <exception cref="InvalidOperationException">
-  /// The configuration file is missing, empty, malformed, or names a root
-  /// directory that does not exist.
-  /// </exception>
-  public static string LoadRoot () {
+  /// <param name="root">Receives the absolute root path on success.</param>
+  /// <returns>
+  /// <see cref="OmmError.None"/> on success;
+  /// <see cref="OmmError.ConfigNotFound"/> when the file is absent;
+  /// <see cref="OmmError.ConfigEmpty"/> when it holds no text;
+  /// <see cref="OmmError.ConfigMalformed"/> when it is not JSON or lacks a
+  /// string <c>root</c>;
+  /// <see cref="OmmError.ConfigRootMissing"/> when the named directory does
+  /// not exist;
+  /// <see cref="OmmError.IoFailure"/> when the file cannot be read.
+  /// </returns>
+  public static OmmError TryLoadRoot (out string root) {
+    root = "";
+
     string configPath = GetConfigPath ();
 
     if (!File.Exists (configPath)) {
-      throw new InvalidOperationException (
-        $"omm 找不到配置：{configPath}{Environment.NewLine}"
-        + "请创建，内容形如："
-        + $"{Environment.NewLine}{{"
-        + $"{Environment.NewLine}  \"root\": \"C:/Users/you/.agents\""
-        + $"{Environment.NewLine}}}"
-      );
+      return OmmError.ConfigNotFound;
     }
 
-    string raw = File.ReadAllText (configPath);
+    string raw;
+
+    try {
+      raw = File.ReadAllText (configPath);
+    }
+    catch (IOException) {
+      return OmmError.IoFailure;
+    }
+    catch (UnauthorizedAccessException) {
+      return OmmError.IoFailure;
+    }
 
     if (string.IsNullOrWhiteSpace (raw)) {
-      throw new InvalidOperationException (
-        $"omm 配置文件为空：{configPath}");
+      return OmmError.ConfigEmpty;
     }
 
-    string root = ReadRoot (raw, configPath);
+    var (resolved, error) = ReadRoot (raw);
 
-    if (!Directory.Exists (root)) {
-      throw new InvalidOperationException ($"omm root 不存在：{root}");
+    if (error != OmmError.None) {
+      return error;
     }
 
-    return Path.GetFullPath (root);
+    if (!Directory.Exists (resolved)) {
+      return OmmError.ConfigRootMissing;
+    }
+
+    root = Path.GetFullPath (resolved);
+    return OmmError.None;
   }
 
-  private static string ReadRoot (string raw, string configPath) {
+  private static (string Root, OmmError Error) ReadRoot (string raw) {
     JsonDocument document;
 
     try {
       document = JsonDocument.Parse (raw, _document_options);
     }
-    catch (JsonException ex) {
-      throw new InvalidOperationException (
-        $"omm 配置不是合法 JSON：{configPath}", ex
-      );
+    catch (JsonException) {
+      return ("", OmmError.ConfigMalformed);
     }
 
     using (document) {
@@ -107,10 +121,14 @@ public static class OmmConfiguration {
       );
 
       if (missing || element.ValueKind != JsonValueKind.String) {
-        throw new InvalidOperationException ($"配置缺少 root：{configPath}");
+        return ("", OmmError.ConfigMalformed);
       }
 
-      return element.GetString () ?? "";
+      string value = element.GetString () ?? "";
+
+      return value.Length == 0
+        ? ("", OmmError.ConfigMalformed)
+        : (value, OmmError.None);
     }
   }
 }

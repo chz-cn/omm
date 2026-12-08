@@ -13,13 +13,38 @@ internal static class SessionMetaFactory {
   /// Projects the metadata fields of a document.
   /// </summary>
   /// <param name="document">The document to read.</param>
-  /// <returns>The session metadata.</returns>
-  internal static SessionMeta Create (SessionDocument document)
-    => new (
+  /// <param name="meta">Receives the metadata when every required field is
+  /// present.</param>
+  /// <returns>
+  /// <see cref="OmmError.None"/> on success;
+  /// <see cref="OmmError.FrontMatterMissing"/> when a required field is
+  /// absent or empty.
+  /// </returns>
+  internal static OmmError Create (
+    SessionDocument document, out SessionMeta meta) {
+    meta = default;
+
+    if (!document.TryGetRequired ("identity", out string identity)) {
+      return OmmError.FrontMatterMissing;
+    }
+
+    if (!document.TryGetRequired ("created", out string created)) {
+      return OmmError.FrontMatterMissing;
+    }
+
+    if (!document.TryGetRequired ("updated", out string updated)) {
+      return OmmError.FrontMatterMissing;
+    }
+
+    meta = new SessionMeta (
       document.Id,
-      document.FrontMatter["identity"],
+      identity,
       document.GetTitle (),
-      document.FrontMatter["created"],
-      document.FrontMatter["updated"],
-      document.FrontMatter.GetValueOrDefault ("archived"));
+      created,
+      updated,
+      document.FrontMatter.GetValueOrDefault ("archived")
+    );
+
+    return OmmError.None;
+  }
 }

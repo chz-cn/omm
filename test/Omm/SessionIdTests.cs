@@ -1,8 +1,6 @@
 // Copyright (c) 2026 chz-cn
 // SPDX-License-Identifier: Apache-2.0
 
-using System;
-
 using Omm;
 
 using Xunit;
@@ -30,8 +28,10 @@ public sealed class SessionIdTests {
   [InlineData ("1f8ca348-01bf-46ae-abf6-5a7fc3c3ea1b")]
   [InlineData ("00000000-0000-4000-8000-000000000000")]
   [InlineData ("ffffffff-ffff-4fff-bfff-ffffffffffff")]
-  public void Parse_AcceptsLowercaseUuidV4 (string text)
-    => Assert.Equal (text, SessionId.Parse (text).ToString ());
+  public void TryParse_AcceptsLowercaseUuidV4 (string text) {
+    Assert.True (SessionId.TryParse (text, out var id));
+    Assert.Equal (text, id.ToString ());
+  }
 
   [Theory]
   [InlineData ("00000000-0000-1000-8000-000000000000")]
@@ -41,27 +41,23 @@ public sealed class SessionIdTests {
   [InlineData ("1f8ca34801bf46aeabf65a7fc3c3ea1b")]
   [InlineData ("")]
   [InlineData ("not-a-uuid")]
-  public void Parse_RejectsEverythingElse (string text)
-    => Assert.Throws<ArgumentException> (() => SessionId.Parse (text));
+  [InlineData (null)]
+  public void TryParse_RejectsEverythingElse (string? text)
+    => Assert.False (SessionId.TryParse (text, out _));
 
   [Fact]
-  public void Parse_RejectsNull ()
-    => Assert.Throws<ArgumentException> (() => SessionId.Parse (null));
+  public void TryParse_OnFailureYieldsDefault () {
+    _ = SessionId.TryParse ("nope", out var id);
 
-  [Theory]
-  [InlineData ("1f8ca348-01bf-46ae-abf6-5a7fc3c3ea1b", true)]
-  [InlineData ("1F8CA348-01BF-46AE-ABF6-5A7FC3C3EA1B", false)]
-  [InlineData ("", false)]
-  [InlineData (null, false)]
-  public void TryParse_ReportsValidity (string? text, bool expected)
-    => Assert.Equal (expected, SessionId.TryParse (text, out _));
+    Assert.Equal (default, id);
+  }
 
   [Fact]
   public void Equality_ComparesValue () {
     const string Text = "1f8ca348-01bf-46ae-abf6-5a7fc3c3ea1b";
 
-    var left = SessionId.Parse (Text);
-    var right = SessionId.Parse (Text);
+    _ = SessionId.TryParse (Text, out var left);
+    _ = SessionId.TryParse (Text, out var right);
 
     Assert.True (left == right);
     Assert.False (left != right);

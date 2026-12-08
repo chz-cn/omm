@@ -20,7 +20,10 @@ namespace Omm;
 /// </para>
 /// <para>
 /// The backing fields are initialized on first use, so
-/// <see langword="default"/> is a valid empty collection.
+/// <see langword="default"/> is a valid empty collection. That
+/// initialization writes to the instance, so a mutation reached through a
+/// property that copies the value is lost. Hold a variable, or reach the
+/// collection through a <see langword="ref"/> property.
 /// </para>
 /// </remarks>
 public struct Sections {
@@ -49,22 +52,17 @@ public struct Sections {
   /// Gets the body of a section.
   /// </summary>
   /// <param name="key">The section name.</param>
-  /// <value>The section body.</value>
-  /// <exception cref="ArgumentNullException">
-  /// <paramref name="key"/> is <see langword="null"/>.
-  /// </exception>
-  /// <exception cref="KeyNotFoundException">
-  /// No section is named <paramref name="key"/>.
-  /// </exception>
-  public readonly string this[string key] {
+  /// <value>
+  /// The section body, or <see langword="null"/> when no section is named
+  /// <paramref name="key"/>.
+  /// </value>
+  public readonly string? this[string? key] {
     get {
-      ArgumentNullException.ThrowIfNull (key);
-
-      if (this._entries is null) {
-        throw new KeyNotFoundException (key);
+      if (key is null || this._entries is null) {
+        return null;
       }
 
-      return this._entries[key];
+      return this._entries.GetValueOrDefault (key);
     }
   }
 
@@ -73,9 +71,21 @@ public struct Sections {
   /// </summary>
   /// <param name="name">The section name.</param>
   /// <param name="content">The section body.</param>
-  public void Set (string name, string content) {
-    ArgumentNullException.ThrowIfNull (name);
-    ArgumentNullException.ThrowIfNull (content);
+  /// <returns>
+  /// <see cref="OmmError.None"/> on success;
+  /// <see cref="OmmError.SectionNameInvalid"/> when <paramref name="name"/>
+  /// is blank or holds a line break;
+  /// <see cref="OmmError.ContentNull"/> when <paramref name="content"/> is
+  /// <see langword="null"/>.
+  /// </returns>
+  public OmmError Set (string? name, string? content) {
+    if (name is null || !IsNameValid (name)) {
+      return OmmError.SectionNameInvalid;
+    }
+
+    if (content is null) {
+      return OmmError.ContentNull;
+    }
 
     this._names ??= [];
     this._entries ??= new Dictionary<string, string> (
@@ -83,7 +93,7 @@ public struct Sections {
 
     if (this._entries.TryAdd (name, content)) {
       this._names.Add (name);
-      return;
+      return OmmError.None;
     }
 
     this._entries[name] = content;
@@ -96,23 +106,35 @@ public struct Sections {
     if (index >= 0) {
       this._names[index] = name;
     }
+
+    return OmmError.None;
   }
 
   /// <summary>
   /// Removes a section when present.
   /// </summary>
   /// <param name="name">The section name.</param>
-  public readonly void Remove (string name) {
-    ArgumentNullException.ThrowIfNull (name);
+  /// <returns>
+  /// <see cref="OmmError.None"/> on success, including when no section is
+  /// named <paramref name="name"/>;
+  /// <see cref="OmmError.SectionNameInvalid"/> when <paramref name="name"/>
+  /// is blank or holds a line break.
+  /// </returns>
+  public readonly OmmError Remove (string? name) {
+    if (name is null || !IsNameValid (name)) {
+      return OmmError.SectionNameInvalid;
+    }
 
     if (this._entries?.Remove (name) != true) {
-      return;
+      return OmmError.None;
     }
 
     _ = this._names?.RemoveAll (
       (existing) => string.Equals (
         existing, name, StringComparison.OrdinalIgnoreCase)
     );
+
+    return OmmError.None;
   }
 
   /// <summary>
@@ -123,7 +145,7 @@ public struct Sections {
   /// <see langword="true"/> when a section is named
   /// <paramref name="key"/>; otherwise <see langword="false"/>.
   /// </returns>
-  public readonly bool ContainsKey (string key)
+  public readonly bool ContainsKey (string? key)
     => key is not null && this._entries?.ContainsKey (key) == true;
 
   /// <summary>
@@ -136,7 +158,7 @@ public struct Sections {
   /// <see langword="false"/>.
   /// </returns>
   public readonly bool TryGetValue (
-    string key,
+    string? key,
     [MaybeNullWhen (false)] out string value) {
     if (key is null || this._entries is null) {
       value = null;
@@ -167,4 +189,27 @@ public struct Sections {
 
     return pairs;
   }
+
+  /// <summary>
+  /// Determines whether a candidate can be written as a heading name.
+  /// </summary>
+  /// <param name="name">The candidate name.</param>
+  /// <returns>
+  /// <see langword="true"/> when the name is non-blank and holds no line
+  /// break.
+  /// </returns>
+  internal static bool IsNameValid (string name)
+    => !string.IsNullOrWhiteSpace (name) && !HasLineBreak (name);
+
+  /// <summary>
+  /// Determines whether text holds a line break.
+  /// </summary>
+  /// <param name="text">The candidate text.</param>
+  /// <returns>
+  /// <see langword="true"/> when the text holds a newline or carriage
+  /// return.
+  /// </returns>
+  internal static bool HasLineBreak (string text)
+    => text.Contains ('\n', StringComparison.Ordinal)
+    || text.Contains ('\r', StringComparison.Ordinal);
 }

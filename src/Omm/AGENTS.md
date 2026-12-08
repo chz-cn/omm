@@ -9,6 +9,7 @@
   - `OmmConfiguration` resolves the memory root from a JSON file;
     `SessionDocument` parses and writes one Markdown file;
     `Sections` holds the ordered section map.
+  - `OmmError` is the error vocabulary every operation returns.
   - `SessionMeta`, `SessionResult`, and `SessionStatus` are the value types
     the operations return.
 - `OmmSession.cs` implements every operation on sessions; preserve the file
@@ -18,6 +19,8 @@
   failure paths explicit rather than guessing a root.
 - `OmmTimestamp.cs` produces and parses the UTC second-precision stamp used
   in front-matter; preserve the exact layout.
+- `OmmError.cs` is the error vocabulary; add a member rather than folding a
+  new failure into an existing one, because callers branch on it.
 - `Sections.cs` is the ordered, case-insensitive name-to-body map; it is a
   struct with no collection interface, so a boxed copy cannot detach it.
 - `SessionId.cs` validates lowercase UUIDv4 identifiers and pins the version
@@ -43,9 +46,14 @@
 - Do not add `InternalsVisibleTo`. Every behavior must be reachable through
   the public API; if a test needs an internal type, the API is missing a
   seam, so widen the public surface instead.
-- Keep conditionals to short arms. A guard clause that throws, or an
-  if/else that assigns a merged value, stays a statement rather than
-  becoming a nested conditional expression.
+- Do not throw. Every failure is an `OmmError` value: an operation that
+  returns a session returns `(SessionResult, OmmError)`, one that returns a
+  scalar returns `(T, OmmError)`, and one with a single outcome uses
+  `TryX (out T)`. Catch `IOException` and `UnauthorizedAccessException` at
+  the boundary and map them to `OmmError.IoFailure`; a `throw` may not
+  escape this assembly.
+- Keep conditionals to short arms. An if/else that assigns a merged value
+  stays a statement rather than becoming a nested conditional expression.
 - Preserve the on-disk format exactly. Existing session files are the
   source of truth, and the reference implementation must produce the same
   bytes for the same operations.

@@ -6,6 +6,10 @@ Omm reads and writes them, and never becomes the source of truth itself.
 The design rule is that a plain `read` or `grep` over the memory root can
 recover everything Omm knows. Omm only makes that faster and safer.
 
+**No method throws.** Every operation reports failure through an
+`OmmError` value, so a caller decides what to do instead of unwinding
+through code that did not expect an exception.
+
 ## Quick start
 
 Create a configuration file that names the memory root, at
@@ -21,11 +25,17 @@ open the root:
 ```csharp
 using Omm;
 
-var session = OmmSession.Open ();
+if (OmmSession.TryOpen (out var session) != OmmError.None) {
+  return;
+}
 
-var created = session.Create (
+var (created, error) = session.Create (
   "记忆系统设计", "deepseek-v4-flash", "意图", "跨 harness 的会话记忆"
 );
+
+if (error != OmmError.None) {
+  Console.WriteLine (error);
+}
 ```
 
 Append to a section, then read it back:
@@ -33,10 +43,21 @@ Append to a section, then read it back:
 ```csharp
 _ = session.Append (created.Meta.Id, "进展", "跑通第一轮");
 
-var reopened = session.Get (created.Meta.Id, "进展");
+var (reopened, readError) = session.Get (created.Meta.Id, "进展");
 
 Console.WriteLine (reopened.Sections["进展"]);
 ```
+
+An indexer lookup returns `null` for a missing section rather than throwing,
+so a read never needs a guard.
+
+## Content cannot contain headings
+
+A section is a line starting with `##`. A body that held such a line would
+become another section when the file was read back, or merge into one that
+already existed. `Create`, `Append`, and `SetSection` reject that content
+with `OmmError.ContentHasHeading` instead of writing it. Use `###` or deeper
+for structure inside a section.
 
 ## How sessions are stored
 
@@ -78,7 +99,8 @@ so neither is duplicated in the front-matter.
 
 An archived session accepts no further changes. Clearing the archive is the
 only way back. Reading still works, because archiving is a freeze rather
-than a delete.
+than a delete. Changing an archived session returns
+`OmmError.SessionArchived`.
 
 ```csharp
 _ = session.SetArchived (created.Meta.Id, true);
@@ -89,3 +111,4 @@ _ = session.SetArchived (created.Meta.Id, false);
 
 - See the guide for a walkthrough of every operation.
 - See the API reference for every public type.
+

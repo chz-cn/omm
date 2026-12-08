@@ -38,7 +38,19 @@ public sealed class MemoryRoot : IDisposable {
   /// Opens a session bound to this root.
   /// </summary>
   /// <returns>A session that writes under <see cref="Path"/>.</returns>
-  public OmmSession Open () => OmmSession.Open (this.Path);
+  /// <exception cref="InvalidOperationException">
+  /// The root cannot be opened, which would make the test meaningless.
+  /// </exception>
+  public OmmSession Open () {
+    var error = OmmSession.TryOpen (this.Path, out var session);
+
+    if (error != OmmError.None) {
+      throw new InvalidOperationException (
+        $"测试根目录无法打开：{error}");
+    }
+
+    return session;
+  }
 
   /// <summary>
   /// Writes a configuration file that points at this root.

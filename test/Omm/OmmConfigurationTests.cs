@@ -50,8 +50,9 @@ public sealed class OmmConfigurationTests {
 
     root.WriteConfig ();
 
-    string loaded = LoadFrom (root);
+    var error = LoadFrom (root, out string loaded);
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal (root.Path, loaded);
   }
 
@@ -59,8 +60,9 @@ public sealed class OmmConfigurationTests {
   public void Load_RejectsMissingFile () {
     using MemoryRoot root = new ();
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => LoadFrom (root));
+    var error = LoadFrom (root, out _);
+
+    Assert.Equal (OmmError.ConfigNotFound, error);
   }
 
   [Fact]
@@ -69,8 +71,9 @@ public sealed class OmmConfigurationTests {
 
     File.WriteAllText (root.ConfigPath, "   ");
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => LoadFrom (root));
+    var error = LoadFrom (root, out _);
+
+    Assert.Equal (OmmError.ConfigEmpty, error);
   }
 
   [Fact]
@@ -79,8 +82,9 @@ public sealed class OmmConfigurationTests {
 
     File.WriteAllText (root.ConfigPath, "{ root: ");
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => LoadFrom (root));
+    var error = LoadFrom (root, out _);
+
+    Assert.Equal (OmmError.ConfigMalformed, error);
   }
 
   [Fact]
@@ -89,8 +93,9 @@ public sealed class OmmConfigurationTests {
 
     File.WriteAllText (root.ConfigPath, /*lang=json,strict*/ "{\"other\": 1}");
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => LoadFrom (root));
+    var error = LoadFrom (root, out _);
+
+    Assert.Equal (OmmError.ConfigMalformed, error);
   }
 
   [Fact]
@@ -99,8 +104,21 @@ public sealed class OmmConfigurationTests {
 
     File.WriteAllText (root.ConfigPath, /*lang=json,strict*/ "{\"root\": 42}");
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => LoadFrom (root));
+    var error = LoadFrom (root, out _);
+
+    Assert.Equal (OmmError.ConfigMalformed, error);
+  }
+
+  [Fact]
+  public void Load_RejectsEmptyRoot () {
+    using MemoryRoot root = new ();
+
+    File.WriteAllText (
+      root.ConfigPath, /*lang=json,strict*/ "{\"root\": \"\"}");
+
+    var error = LoadFrom (root, out _);
+
+    Assert.Equal (OmmError.ConfigMalformed, error);
   }
 
   [Fact]
@@ -113,8 +131,9 @@ public sealed class OmmConfigurationTests {
     File.WriteAllText (
       root.ConfigPath, $"{{\"root\": \"{jsonPath}\"}}");
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => LoadFrom (root));
+    var error = LoadFrom (root, out _);
+
+    Assert.Equal (OmmError.ConfigRootMissing, error);
   }
 
   [Fact]
@@ -128,8 +147,9 @@ public sealed class OmmConfigurationTests {
     try {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", root.ConfigPath);
 
-      string loaded = OmmConfiguration.LoadRoot ();
+      var error = OmmConfiguration.TryLoadRoot (out string loaded);
 
+      Assert.Equal (OmmError.None, error);
       Assert.Equal (root.Path, loaded);
     }
     finally {
@@ -137,13 +157,22 @@ public sealed class OmmConfigurationTests {
     }
   }
 
-  private static string LoadFrom (MemoryRoot root) {
+  [Fact]
+  public void Load_OnFailureYieldsEmptyRoot () {
+    using MemoryRoot root = new ();
+
+    _ = LoadFrom (root, out string loaded);
+
+    Assert.Equal ("", loaded);
+  }
+
+  private static OmmError LoadFrom (MemoryRoot root, out string loaded) {
     string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 
     try {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", root.ConfigPath);
 
-      return OmmConfiguration.LoadRoot ();
+      return OmmConfiguration.TryLoadRoot (out loaded);
     }
     finally {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);

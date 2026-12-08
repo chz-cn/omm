@@ -16,8 +16,9 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var result = session.Create ("记忆系统设计", "deepseek-v4-flash");
+    var (result, error) = session.Create ("记忆系统设计", "deepseek-v4-flash");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal ("记忆系统设计", result.Meta.Title);
     Assert.Equal ("deepseek-v4-flash", result.Meta.Identity);
     Assert.False (result.Meta.IsArchived);
@@ -32,7 +33,7 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var result = session.Create ("T", "p");
+    var (result, _) = session.Create ("T", "p");
     string path = session.GetPath (result.Meta.Id);
     string text = result.Meta.Id.ToString ();
 
@@ -46,7 +47,7 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var result = session.Create ("T", "p");
+    var (result, _) = session.Create ("T", "p");
     string[] lines = File.ReadAllLines (session.GetPath (result.Meta.Id));
 
     Assert.Equal ("---", lines[0]);
@@ -63,7 +64,7 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var result = session.Create ("T", "p");
+    var (result, _) = session.Create ("T", "p");
     string text = File.ReadAllText (session.GetPath (result.Meta.Id));
 
     Assert.DoesNotContain ("archived", text, StringComparison.Ordinal);
@@ -74,8 +75,9 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var result = session.Create ("T", "p", "意图", "验证迁移");
+    var (result, error) = session.Create ("T", "p", "意图", "验证迁移");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal ("验证迁移", result.Sections["意图"]);
     Assert.Equal ("", result.Sections["决策"]);
   }
@@ -85,7 +87,7 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var result = session.Create ("T", "p", "性能", "很快");
+    var (result, _) = session.Create ("T", "p", "性能", "很快");
 
     Assert.Equal (
       ["意图", "决策", "边界", "进展", "性能"],
@@ -98,16 +100,28 @@ public sealed class OmmSessionTests {
   [InlineData ("   ", "p")]
   [InlineData ("T", "")]
   [InlineData ("T", "   ")]
+  [InlineData (null, "p")]
+  [InlineData ("T", null)]
   public void Create_RejectsEmptyTitleOrIdentity (
-    string title,
-    string identity
+    string? title,
+    string? identity
   ) {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    _ = Assert.Throws<ArgumentException> (
-      () => session.Create (title, identity)
-    );
+    var (_, error) = session.Create (title, identity);
+
+    Assert.NotEqual (OmmError.None, error);
+  }
+
+  [Fact]
+  public void Create_RejectsTitleWithLineBreak () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (_, error) = session.Create ("a\nb", "p");
+
+    Assert.Equal (OmmError.TitleInvalid, error);
   }
 
   [Fact]
@@ -115,7 +129,7 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var result = session.Create ("T", "p");
+    var (result, _) = session.Create ("T", "p");
 
     Assert.Matches (
       "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
@@ -125,13 +139,26 @@ public sealed class OmmSessionTests {
   }
 
   [Fact]
+  public void Create_RejectsContentWithHeadingLine () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (_, error) = session.Create (
+      "T", "p", "意图", "正文\n\n## 伪节\n\n更多"
+    );
+
+    Assert.Equal (OmmError.ContentHasHeading, error);
+  }
+
+  [Fact]
   public void Append_AddsToExistingSection () {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p", "进展", "第一行");
-    var appended = session.Append (created.Meta.Id, "进展", "第二行");
+    var (created, _) = session.Create ("T", "p", "进展", "第一行");
+    var (appended, error) = session.Append (created.Meta.Id, "进展", "第二行");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal ("第一行\n\n第二行", appended.Sections["进展"]);
   }
 
@@ -140,8 +167,8 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
-    var appended = session.Append (created.Meta.Id, "新节", "内容");
+    var (created, _) = session.Create ("T", "p");
+    var (appended, _) = session.Append (created.Meta.Id, "新节", "内容");
 
     Assert.Equal ("内容", appended.Sections["新节"]);
   }
@@ -151,8 +178,8 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
-    var appended = session.Append (created.Meta.Id, "意图", "内容");
+    var (created, _) = session.Create ("T", "p");
+    var (appended, _) = session.Append (created.Meta.Id, "意图", "内容");
 
     Assert.Equal ("内容", appended.Sections["意图"]);
   }
@@ -162,8 +189,8 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
-    var appended = session.Append (created.Meta.Id, "进展", "\n\n内容\n\n");
+    var (created, _) = session.Create ("T", "p");
+    var (appended, _) = session.Append (created.Meta.Id, "进展", "\n\n内容\n\n");
 
     Assert.Equal ("内容", appended.Sections["进展"]);
   }
@@ -173,11 +200,59 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
 
-    _ = Assert.Throws<ArgumentNullException> (
-      () => session.Append (created.Meta.Id, "进展", null!)
+    var (_, error) = session.Append (created.Meta.Id, "进展", null);
+
+    Assert.Equal (OmmError.ContentNull, error);
+  }
+
+  [Fact]
+  public void Append_RejectsContentWithHeadingLine () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (created, _) = session.Create ("T", "p");
+
+    var (_, error) = session.Append (
+      created.Meta.Id, "进展", "文本\n\n## 伪节\n\n更多"
     );
+
+    Assert.Equal (OmmError.ContentHasHeading, error);
+  }
+
+  [Fact]
+  public void Append_RejectsContentMergingIntoExistingSection () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (created, _) = session.Create ("T", "p", "决策", "原有决策");
+
+    var (_, error) = session.Append (
+      created.Meta.Id, "进展", "文本\n\n## 决策\n\n混进来的"
+    );
+
+    Assert.Equal (OmmError.ContentHasHeading, error);
+
+    var (reloaded, _) = session.Get (created.Meta.Id, "决策");
+
+    Assert.Equal ("原有决策", reloaded.Sections["决策"]);
+  }
+
+  [Fact]
+  public void Append_AcceptsTripleHashLine () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (created, _) = session.Create ("T", "p");
+
+    var (appended, error) = session.Append (
+      created.Meta.Id, "进展", "### 子标题\n\n正文"
+    );
+
+    Assert.Equal (OmmError.None, error);
+    Assert.Equal ("### 子标题\n\n正文", appended.Sections["进展"]);
+    Assert.Equal (4, appended.Sections.Count);
   }
 
   [Fact]
@@ -185,12 +260,12 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
     _ = session.SetArchived (created.Meta.Id, true);
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => session.Append (created.Meta.Id, "进展", "x")
-    );
+    var (_, error) = session.Append (created.Meta.Id, "进展", "x");
+
+    Assert.Equal (OmmError.SessionArchived, error);
   }
 
   [Fact]
@@ -198,10 +273,10 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
     _ = session.Append (created.Meta.Id, "进展", "落盘");
 
-    var reloaded = session.Get (created.Meta.Id);
+    var (reloaded, _) = session.Get (created.Meta.Id);
 
     Assert.Equal ("落盘", reloaded.Sections["进展"]);
   }
@@ -211,8 +286,8 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
-    var appended = session.Append (created.Meta.Id, "进展", "x");
+    var (created, _) = session.Create ("T", "p");
+    var (appended, _) = session.Append (created.Meta.Id, "进展", "x");
 
     Assert.Equal (created.Meta.Created, appended.Meta.Created);
     Assert.True (
@@ -226,9 +301,10 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p", "意图", "验证");
-    var read = session.Get (created.Meta.Id);
+    var (created, _) = session.Create ("T", "p", "意图", "验证");
+    var (read, error) = session.Get (created.Meta.Id);
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal (
       ["意图", "决策", "边界", "进展"],
       read.Sections.Keys
@@ -240,9 +316,10 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p", "意图", "验证");
-    var read = session.Get (created.Meta.Id, "意图");
+    var (created, _) = session.Create ("T", "p", "意图", "验证");
+    var (read, error) = session.Get (created.Meta.Id, "意图");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal (1, read.Sections.Count);
     Assert.Equal ("验证", read.Sections["意图"]);
   }
@@ -252,13 +329,11 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
 
-    var error = Assert.Throws<InvalidOperationException> (
-      () => session.Get (created.Meta.Id, "不存在")
-    );
+    var (_, error) = session.Get (created.Meta.Id, "不存在");
 
-    Assert.Contains ("现有节", error.Message, StringComparison.Ordinal);
+    Assert.Equal (OmmError.SectionNotFound, error);
   }
 
   [Fact]
@@ -266,9 +341,9 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => session.Get (SessionId.New ())
-    );
+    var (_, error) = session.Get (SessionId.New ());
+
+    Assert.Equal (OmmError.SessionNotFound, error);
   }
 
   [Fact]
@@ -276,11 +351,12 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
     _ = session.SetArchived (created.Meta.Id, true);
 
-    var read = session.Get (created.Meta.Id);
+    var (read, error) = session.Get (created.Meta.Id);
 
+    Assert.Equal (OmmError.None, error);
     Assert.True (read.Meta.IsArchived);
   }
 
@@ -289,7 +365,10 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    Assert.Empty (session.List ());
+    var (sessions, error) = session.List ();
+
+    Assert.Equal (OmmError.None, error);
+    Assert.Empty (sessions);
   }
 
   [Fact]
@@ -300,7 +379,9 @@ public sealed class OmmSessionTests {
     _ = session.Create ("甲", "p");
     _ = session.Create ("乙", "p");
 
-    Assert.Equal (2, session.List ().Count);
+    var (sessions, _) = session.List ();
+
+    Assert.Equal (2, sessions.Count);
   }
 
   [Fact]
@@ -308,12 +389,40 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("甲", "p");
+    var (created, _) = session.Create ("甲", "p");
     _ = session.SetArchived (created.Meta.Id, true);
 
-    var only = Assert.Single (session.List ());
+    var (sessions, _) = session.List ();
+    var only = Assert.Single (sessions);
 
     Assert.True (only.IsArchived);
+  }
+
+  [Fact]
+  public void List_SkipsUnparseableFileNames () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    _ = session.Create ("甲", "p");
+
+    string bucket = Path.Combine (root.Path, "sessions", "zz");
+    _ = Directory.CreateDirectory (bucket);
+    File.WriteAllText (Path.Combine (bucket, "not-an-id.md"), "x");
+
+    var (sessions, error) = session.List ();
+
+    Assert.Equal (OmmError.None, error);
+    _ = Assert.Single (sessions);
+  }
+
+  [Fact]
+  public void List_ReportsUnbound () {
+    OmmSession unbound = default;
+
+    var (sessions, error) = unbound.List ();
+
+    Assert.Equal (OmmError.Unbound, error);
+    Assert.Empty (sessions);
   }
 
   [Fact]
@@ -321,11 +430,26 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("旧标题", "p");
-    var edited = session.Retitle (created.Meta.Id, "新标题");
+    var (created, _) = session.Create ("旧标题", "p");
+    var (edited, error) = session.Retitle (created.Meta.Id, "新标题");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal ("新标题", edited.Meta.Title);
-    Assert.Equal ("新标题", session.Get (created.Meta.Id).Meta.Title);
+
+    var (reopened, _) = session.Get (created.Meta.Id);
+
+    Assert.Equal ("新标题", reopened.Meta.Title);
+  }
+
+  [Fact]
+  public void Retitle_RejectsEmptyTitle () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (created, _) = session.Create ("T", "p");
+    var (_, error) = session.Retitle (created.Meta.Id, "  ");
+
+    Assert.Equal (OmmError.TitleInvalid, error);
   }
 
   [Fact]
@@ -333,9 +457,10 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
-    var archived = session.SetArchived (created.Meta.Id, true);
+    var (created, _) = session.Create ("T", "p");
+    var (archived, error) = session.SetArchived (created.Meta.Id, true);
 
+    Assert.Equal (OmmError.None, error);
     Assert.True (archived.Meta.IsArchived);
     Assert.Matches (
       "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
@@ -348,10 +473,11 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
     _ = session.SetArchived (created.Meta.Id, true);
-    var resumed = session.SetArchived (created.Meta.Id, false);
+    var (resumed, error) = session.SetArchived (created.Meta.Id, false);
 
+    Assert.Equal (OmmError.None, error);
     Assert.False (resumed.Meta.IsArchived);
 
     string text = File.ReadAllText (session.GetPath (created.Meta.Id));
@@ -364,12 +490,12 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
     _ = session.SetArchived (created.Meta.Id, true);
 
-    _ = Assert.Throws<InvalidOperationException> (
-      () => session.SetArchived (created.Meta.Id, true)
-    );
+    var (_, error) = session.SetArchived (created.Meta.Id, true);
+
+    Assert.Equal (OmmError.SessionAlreadyArchived, error);
   }
 
   [Fact]
@@ -377,10 +503,25 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p", "意图", "旧");
-    var edited = session.SetSection (created.Meta.Id, "意图", "新");
+    var (created, _) = session.Create ("T", "p", "意图", "旧");
+    var (edited, error) = session.SetSection (created.Meta.Id, "意图", "新");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal ("新", edited.Sections["意图"]);
+  }
+
+  [Fact]
+  public void SetSection_RejectsContentWithHeadingLine () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (created, _) = session.Create ("T", "p");
+
+    var (_, error) = session.SetSection (
+      created.Meta.Id, "意图", "正文\n\n## 伪节\n\n更多"
+    );
+
+    Assert.Equal (OmmError.ContentHasHeading, error);
   }
 
   [Fact]
@@ -388,8 +529,8 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p", "意图", "内容");
-    var edited = session.SetSection (created.Meta.Id, "意图", "");
+    var (created, _) = session.Create ("T", "p", "意图", "内容");
+    var (edited, _) = session.SetSection (created.Meta.Id, "意图", "");
 
     Assert.True (edited.Sections.ContainsKey ("意图"));
     Assert.Equal ("", edited.Sections["意图"]);
@@ -400,9 +541,10 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
-    var edited = session.RemoveSection (created.Meta.Id, "决策");
+    var (created, _) = session.Create ("T", "p");
+    var (edited, error) = session.RemoveSection (created.Meta.Id, "决策");
 
+    Assert.Equal (OmmError.None, error);
     Assert.False (edited.Sections.ContainsKey ("决策"));
     Assert.Equal (["意图", "边界", "进展"], edited.Sections.Keys);
   }
@@ -412,10 +554,25 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
-    var edited = session.RemoveSection (created.Meta.Id, "不存在");
+    var (created, _) = session.Create ("T", "p");
+    var (edited, error) = session.RemoveSection (created.Meta.Id, "不存在");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal (4, edited.Sections.Count);
+  }
+
+  [Fact]
+  public void RemoveSection_ThenReAddSurvivesRoundTrip () {
+    using var root = new MemoryRoot ();
+    var session = root.Open ();
+
+    var (created, _) = session.Create ("T", "p");
+    _ = session.RemoveSection (created.Meta.Id, "决策");
+    _ = session.SetSection (created.Meta.Id, "决策", "回来了");
+
+    var (reloaded, _) = session.Get (created.Meta.Id);
+
+    Assert.Equal ("回来了", reloaded.Sections["决策"]);
   }
 
   [Theory]
@@ -426,16 +583,16 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
     _ = session.SetArchived (created.Meta.Id, true);
 
-    _ = Assert.Throws<InvalidOperationException> (() => {
-      return operation switch {
-        "Title" => session.Retitle (created.Meta.Id, "新"),
-        "Section" => session.SetSection (created.Meta.Id, "意图", "x"),
-        _ => session.RemoveSection (created.Meta.Id, "意图"),
-      };
-    });
+    var error = operation switch {
+      "Title" => session.Retitle (created.Meta.Id, "新").Error,
+      "Section" => session.SetSection (created.Meta.Id, "意图", "x").Error,
+      _ => session.RemoveSection (created.Meta.Id, "意图").Error,
+    };
+
+    Assert.Equal (OmmError.SessionArchived, error);
   }
 
   [Fact]
@@ -443,12 +600,13 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create ("T", "p");
+    var (created, _) = session.Create ("T", "p");
     _ = session.SetArchived (created.Meta.Id, true);
     _ = session.SetArchived (created.Meta.Id, false);
 
-    var edited = session.SetSection (created.Meta.Id, "意图", "活了");
+    var (edited, error) = session.SetSection (created.Meta.Id, "意图", "活了");
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal ("活了", edited.Sections["意图"]);
   }
 
@@ -459,11 +617,12 @@ public sealed class OmmSessionTests {
 
     _ = session.Create ("甲", "p");
 
-    var archived = session.Create ("乙", "p");
+    var (archived, _) = session.Create ("乙", "p");
     _ = session.SetArchived (archived.Meta.Id, true);
 
-    var status = session.GetStatus ();
+    var error = session.TryGetStatus (out var status);
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal (2, status.Total);
     Assert.Equal (1, status.Active);
   }
@@ -473,8 +632,9 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var status = session.GetStatus ();
+    var error = session.TryGetStatus (out var status);
 
+    Assert.Equal (OmmError.None, error);
     Assert.Equal (root.Path, status.Root);
     Assert.Equal ("", status.ConfigPath);
     Assert.Equal (
@@ -489,16 +649,41 @@ public sealed class OmmSessionTests {
       Path.GetTempPath (), "omm-missing-" + Guid.NewGuid ().ToString ("N")
     );
 
-    _ = Assert.Throws<DirectoryNotFoundException> (
-      () => OmmSession.Open (missing)
-    );
+    var error = OmmSession.TryOpen (missing, out _);
+
+    Assert.Equal (OmmError.RootNotFound, error);
   }
 
   [Fact]
-  public void Default_ThrowsOnUse () {
+  public void Open_RejectsNullRoot () {
+    var error = OmmSession.TryOpen (null, out _);
+
+    Assert.Equal (OmmError.RootNotFound, error);
+  }
+
+  [Fact]
+  public void Default_ReportsUnbound () {
     OmmSession unbound = default;
 
-    _ = Assert.Throws<InvalidOperationException> (() => unbound.Root);
+    Assert.Equal ("", unbound.Root);
+    Assert.Equal ("", unbound.SessionsDirectory);
+    Assert.Equal ("{unbound}", unbound.ToString ());
+  }
+
+  [Fact]
+  public void Default_RejectsEveryMutation () {
+    OmmSession unbound = default;
+
+    Assert.Equal (OmmError.Unbound, unbound.Create ("T", "p").Error);
+    Assert.Equal (OmmError.Unbound, unbound.Get (SessionId.New ()).Error);
+    Assert.Equal (OmmError.Unbound, unbound.TryGetStatus (out _));
+  }
+
+  [Fact]
+  public void GetPath_IsEmptyWhenUnbound () {
+    OmmSession unbound = default;
+
+    Assert.Equal ("", unbound.GetPath (SessionId.New ()));
   }
 
   [Fact]
@@ -506,25 +691,33 @@ public sealed class OmmSessionTests {
     using var root = new MemoryRoot ();
     var session = root.Open ();
 
-    var created = session.Create (
+    var (created, error) = session.Create (
       "端到端", "deepseek-v4-flash", "意图", "验证迁移"
     );
 
+    Assert.Equal (OmmError.None, error);
+
     var id = created.Meta.Id;
 
-    _ = session.Append (id, "进展", "跑通第一轮");
-    _ = session.SetSection (id, "决策", "用 C# 重写");
-    _ = session.Retitle (id, "端到端改");
-    _ = session.SetArchived (id, true);
+    Assert.Equal (OmmError.None, session.Append (id, "进展", "跑通第一轮").Error);
+    Assert.Equal (
+      OmmError.None, session.SetSection (id, "决策", "用 C# 重写").Error);
+    Assert.Equal (OmmError.None, session.Retitle (id, "端到端改").Error);
+    Assert.Equal (OmmError.None, session.SetArchived (id, true).Error);
 
-    var final = session.Get (id);
+    var (final, finalError) = session.Get (id);
 
+    Assert.Equal (OmmError.None, finalError);
     Assert.Equal ("端到端改", final.Meta.Title);
     Assert.True (final.Meta.IsArchived);
     Assert.Equal ("验证迁移", final.Sections["意图"]);
     Assert.Equal ("跑通第一轮", final.Sections["进展"]);
     Assert.Equal ("用 C# 重写", final.Sections["决策"]);
-    Assert.Equal (1, session.GetStatus ().Total);
-    Assert.Equal (0, session.GetStatus ().Active);
+
+    var statusError = session.TryGetStatus (out var status);
+
+    Assert.Equal (OmmError.None, statusError);
+    Assert.Equal (1, status.Total);
+    Assert.Equal (0, status.Active);
   }
 }

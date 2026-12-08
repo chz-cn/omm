@@ -20,7 +20,7 @@ dotnet_diagnostic.CA1711.severity = none
 
 # IDE0045: Convert to conditional expression
 # IDE0046: Convert to conditional expression
-# A guard clause that throws, or an if/else that assigns a merged value, is
-# more legible than a nested conditional. Keep conditionals to short arms.
+# An if/else that assigns a merged value is more legible than a nested
+# conditional. Keep conditionals to short arms.
 dotnet_diagnostic.IDE0045.severity = none
 dotnet_diagnostic.IDE0046.severity = none

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Omm;
@@ -16,6 +17,12 @@ namespace Omm;
 /// title, and zero or more <c>##</c> sections. The identifier lives in the
 /// file name only and the title lives in the H1 only, so neither is
 /// duplicated in the front-matter.
+/// <para>
+/// The section collection is reachable through a <see langword="ref"/>
+/// property. Returning it by value would hand the caller a copy whose
+/// first-use initialization is discarded, losing the very section that was
+/// just added.
+/// </para>
 /// </remarks>
 internal sealed class SessionDocument {
   private const string FrontMatterFence = "---";
@@ -25,6 +32,8 @@ internal sealed class SessionDocument {
   private const string ArchivedKey = "archived";
   private const string SectionPrefix = "## ";
   private const string TitlePrefix = "# ";
+
+  private Sections _sections;
 
   private SessionDocument (
     string path,
@@ -36,7 +45,7 @@ internal sealed class SessionDocument {
     this.Id = id;
     this.FrontMatter = frontMatter;
     this.Preamble = preamble;
-    this.Sections = sections;
+    this._sections = sections;
   }
 
   /// <summary>
@@ -60,28 +69,65 @@ internal sealed class SessionDocument {
   public List<string> Preamble { get; }
 
   /// <summary>
-  /// Gets the session sections.
+  /// Gets the session sections, by reference so mutations reach the file.
   /// </summary>
-  public Sections Sections { get; }
+  /// <value>A live reference to the parsed sections.</value>
+  public ref Sections Sections => ref this._sections;
+
+  /// <summary>
+  /// Determines whether a line would read back as a section heading.
+  /// </summary>
+  /// <param name="line">A candidate line.</param>
+  /// <returns>
+  /// <see langword="true"/> when the line starts with <c>##</c> followed by
+  /// a space or tab and a non-blank name.
+  /// </returns>
+  /// <remarks>
+  /// This is the parser's own test, so a body containing such a line is
+  /// guaranteed to gain a section when the file is read back.
+  /// </remarks>
+  internal static bool IsHeadingLine (string line)
+    => TryReadHeading (line, out _);
+
+  /// <summary>
+  /// Determines whether any line of a text would read back as a heading.
+  /// </summary>
+  /// <param name="text">The candidate body.</param>
+  /// <returns>
+  /// <see langword="true"/> when at least one line is a heading line.
+  /// </returns>
+  internal static bool HasHeadingLine (string text)
+    => text.Split ('\n').Any (IsHeadingLine);
 
   /// <summary>
   /// Reads and parses a session file.
   /// </summary>
   /// <param name="path">The absolute path of the session file.</param>
   /// <param name="id">The identifier the path encodes.</param>
-  /// <returns>The parsed document.</returns>
-  /// <exception cref="InvalidOperationException">
-  /// The file is missing or empty.
-  /// </exception>
-  public static SessionDocument Read (string path, SessionId id) {
-    if (!File.Exists (path)) {
-      throw new InvalidOperationException ($"找不到会话：{id}");
+  /// <returns>
+  /// The parsed document and <see cref="OmmError.None"/>, or
+  /// <see langword="null"/> and the reason it could not be read.
+  /// </returns>
+  public static (SessionDocument? Document, OmmError Error)
+    Read (string path, SessionId id) {
+    string[] lines;
+
+    try {
+      if (!File.Exists (path)) {
+        return (null, OmmError.SessionNotFound);
+      }
+
+      lines = File.ReadAllLines (path);
+    }
+    catch (IOException) {
+      return (null, OmmError.IoFailure);
+    }
+    catch (UnauthorizedAccessException) {
+      return (null, OmmError.IoFailure);
     }
 
-    string[] lines = File.ReadAllLines (path);
-
     if (lines.Length == 0) {
-      throw new InvalidOperationException ($"会话文件为空：{path}");
+      return (null, OmmError.SessionFileEmpty);
     }
 
     Dictionary<string, string> frontMatter =
@@ -124,8 +170,10 @@ internal sealed class SessionDocument {
     body = [.. lines[start..]];
     (var preamble, var sections) = SplitSections (body);
 
-    return new SessionDocument (
-      path, id, frontMatter, preamble, sections);
+    return (
+      new SessionDocument (path, id, frontMatter, preamble, sections),
+      OmmError.None
+    );
   }
 
   /// <summary>
@@ -138,7 +186,9 @@ internal sealed class SessionDocument {
   /// <param name="defaultSections">
   /// The section names to create as empty headings.
   /// </param>
-  /// <returns>The new document.</returns>
+  /// <returns>
+  /// A document that has not been written yet.
+  /// </returns>
   public static SessionDocument Create (
     string path,
     SessionId id,
@@ -157,7 +207,7 @@ internal sealed class SessionDocument {
     Sections sections = new ();
 
     foreach (string name in defaultSections) {
-      sections.Set (name, "");
+      _ = sections.Set (name, "");
     }
 
     return new SessionDocument (
@@ -200,27 +250,68 @@ internal sealed class SessionDocument {
     && !string.IsNullOrEmpty (value);
 
   /// <summary>
+  /// Gets a required front-matter value.
+  /// </summary>
+  /// <param name="key">The field name.</param>
+  /// <param name="value">Receives the value when present and non-empty.</param>
+  /// <returns>
+  /// <see langword="true"/> when the field holds a non-empty value;
+  /// otherwise <see langword="false"/>.
+  /// </returns>
+  public bool TryGetRequired (string key, out string value) {
+    value = "";
+
+    if (!this.FrontMatter.TryGetValue (key, out string? found)) {
+      return false;
+    }
+
+    if (string.IsNullOrEmpty (found)) {
+      return false;
+    }
+
+    value = found;
+    return true;
+  }
+
+  /// <summary>
   /// Writes the document back to its file.
   /// </summary>
+  /// <returns>
+  /// <see cref="OmmError.None"/> on success; otherwise the reason the write
+  /// failed.
+  /// </returns>
   /// <remarks>
   /// The write goes to a temporary file in the same directory and is then
   /// renamed over the target. Nothing under the session root is ever
   /// modified in place, which is what makes hard-link snapshots safe.
   /// </remarks>
-  public void Save () {
+  public OmmError Save () {
     this.FrontMatter[UpdatedKey] = OmmTimestamp.Now ();
-    this.Write ();
+
+    return this.Write ();
   }
 
   /// <summary>
   /// Writes the document without refreshing the update timestamp.
   /// </summary>
-  public void Write () {
+  /// <returns>
+  /// <see cref="OmmError.None"/> on success; otherwise the reason the write
+  /// failed.
+  /// </returns>
+  public OmmError Write () {
     List<string> output = [FrontMatterFence];
 
-    AppendRequired (output, IdentityKey, this.FrontMatter);
-    AppendRequired (output, CreatedKey, this.FrontMatter);
-    AppendRequired (output, UpdatedKey, this.FrontMatter);
+    if (!this.TryAppendRequired (output, IdentityKey)) {
+      return OmmError.FrontMatterMissing;
+    }
+
+    if (!this.TryAppendRequired (output, CreatedKey)) {
+      return OmmError.FrontMatterMissing;
+    }
+
+    if (!this.TryAppendRequired (output, UpdatedKey)) {
+      return OmmError.FrontMatterMissing;
+    }
 
     if (this.FrontMatter.TryGetValue (ArchivedKey, out string? archived)
       && !string.IsNullOrEmpty (archived)) {
@@ -231,7 +322,7 @@ internal sealed class SessionDocument {
     output.Add ("");
     output.AddRange (this.Preamble);
 
-    foreach (var section in this.Sections.ToList ()) {
+    foreach (var section in this._sections.ToList ()) {
       output.Add ("");
       output.Add (SectionPrefix + section.Key);
 
@@ -246,21 +337,20 @@ internal sealed class SessionDocument {
     string temporary = System.IO.Path.Combine (
       directory, ".omm-tmp-" + Guid.NewGuid ().ToString ("N"));
 
-    File.WriteAllText (
-      temporary, text, new UTF8Encoding (false));
-    File.Move (temporary, this.Path, true);
-  }
+    try {
+      _ = Directory.CreateDirectory (directory);
 
-  private static void AppendRequired (
-    List<string> output,
-    string key,
-    Dictionary<string, string> frontMatter) {
-    if (!frontMatter.TryGetValue (key, out string? value)
-      || string.IsNullOrEmpty (value)) {
-      throw new InvalidOperationException ($"front-matter 缺少必填字段：{key}");
+      File.WriteAllText (temporary, text, new UTF8Encoding (false));
+      File.Move (temporary, this.Path, true);
+    }
+    catch (IOException) {
+      return OmmError.IoFailure;
+    }
+    catch (UnauthorizedAccessException) {
+      return OmmError.IoFailure;
     }
 
-    output.Add ($"{key}: {value}");
+    return OmmError.None;
   }
 
   private static (List<string> Preamble, Sections Sections)
@@ -273,7 +363,7 @@ internal sealed class SessionDocument {
     foreach (string line in lines) {
       if (TryReadHeading (line, out string? name)) {
         if (currentName is not null) {
-          sections.Set (currentName, Join (TrimBlankEdges (currentLines)));
+          _ = sections.Set (currentName, Join (TrimBlankEdges (currentLines)));
         }
 
         currentName = name;
@@ -290,7 +380,7 @@ internal sealed class SessionDocument {
     }
 
     if (currentName is not null) {
-      sections.Set (currentName, Join (TrimBlankEdges (currentLines)));
+      _ = sections.Set (currentName, Join (TrimBlankEdges (currentLines)));
     }
 
     return (TrimBlankEdges (preamble), sections);
@@ -299,11 +389,21 @@ internal sealed class SessionDocument {
   private static bool TryReadHeading (string line, out string name) {
     name = "";
 
-    if (!line.StartsWith (SectionPrefix, StringComparison.Ordinal)) {
+    if (!line.StartsWith ("##", StringComparison.Ordinal)) {
       return false;
     }
 
-    string trimmed = line[SectionPrefix.Length..].Trim ();
+    if (line.Length == 2) {
+      return false;
+    }
+
+    char separator = line[2];
+
+    if (separator is not (' ' or '\t')) {
+      return false;
+    }
+
+    string trimmed = line[2..].Trim ();
 
     if (trimmed.Length == 0) {
       return false;
@@ -346,4 +446,13 @@ internal sealed class SessionDocument {
 
   private static string Join (List<string> lines)
     => string.Join ("\n", lines);
+
+  private bool TryAppendRequired (List<string> output, string key) {
+    if (!this.TryGetRequired (key, out string value)) {
+      return false;
+    }
+
+    output.Add ($"{key}: {value}");
+    return true;
+  }
 }

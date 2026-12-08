@@ -33,6 +33,46 @@ Do not fold a guard clause or an if/else assignment into a `?:`. The
 ternary is for short arms only. `IDE0045` and `IDE0046` are suppressed
 because the IDE pushes the opposite way.
 
+### No exceptions
+
+Nothing in `src/Omm` throws. The first version followed .NET convention:
+guard clauses threw `ArgumentException`, a missing session threw
+`InvalidOperationException`, and the `Sections` indexer threw
+`KeyNotFoundException`. The user rejected all of it.
+
+The rule that replaced it:
+
+- An operation that returns a session returns `(SessionResult, OmmError)`,
+  and the result also carries the error in its `Error` property so either
+  reading style works.
+- An operation that returns a scalar returns `(T, OmmError)`.
+- An operation with a single outcome and no value uses `TryX (out T)` and
+  returns `OmmError`.
+- A lookup that can simply miss returns `bool`, or `null` such as the
+  `Sections` indexer.
+- `IOException` and `UnauthorizedAccessException` are caught at the file
+  system boundary and mapped to `OmmError.IoFailure`.
+
+`OmmError` members carry explicit numeric values because Roslynator
+RCS1161 requires it, and callers branch on the member rather than on a
+message string.
+
+The payoff is that a caller cannot be surprised, and error handling is
+visible at the call site instead of hidden in a `catch`.
+
+### `default` bypasses the constructor
+
+`OmmSession` keeps `Root` as `this._root ?? ""` rather than an
+auto-property, even though RCS1085 asks for the latter. `default` skips
+the constructor, so an auto-property would hand back `null` while every
+other path guarantees `""`, and the unbound checks would become
+`NullReferenceException` instead of `OmmError.Unbound`. Two tests caught
+exactly this.
+
+The same trap applies to `Sections`: its backing fields initialize lazily,
+so a mutation reached through a property that *copies* the struct is
+discarded. `SessionDocument.Sections` is therefore a `ref` property.
+
 ### Wrapping rule
 
 When an argument list or parameter list breaks after the opening

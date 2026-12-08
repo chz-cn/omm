@@ -29,6 +29,27 @@ Not a field with a fixed schema. The four default sections are a
 convention, not a constraint; any name is legal, and name matching ignores
 case while keeping the last spelling written.
 
+Not a nested heading either. Only `##` starts a section, so `###` and
+deeper stay inside the current body. This is why content holding a `##`
+line is rejected rather than written: it would become a section on the
+next read.
+
+## Error
+
+An `OmmError` member that says why an operation did not succeed.
+
+Not an exception. Nothing in this library throws; the failure is returned
+beside the value, and `OmmError.None` means success. A caller that ignores
+it reads an empty result rather than crashing.
+
+## Unbound
+
+The state of a session that was never opened to a root, which is what
+`default` gives.
+
+Not a session on some default root. There is no default root; every
+operation on an unbound session returns `OmmError.Unbound`.
+
 ## Identity
 
 Who owns a session, recorded in the `identity` front-matter line.

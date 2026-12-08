@@ -39,27 +39,6 @@ public readonly partial struct SessionId : IEquatable<SessionId> {
   public static SessionId New () => new (Guid.NewGuid ());
 
   /// <summary>
-  /// Converts the text representation of an identifier.
-  /// </summary>
-  /// <param name="text">A lowercase UUIDv4 string.</param>
-  /// <returns>The parsed identifier.</returns>
-  /// <exception cref="ArgumentException">
-  /// <paramref name="text"/> is not a lowercase UUIDv4 string.
-  /// </exception>
-  public static SessionId Parse (string? text) {
-    if (!TryParse (text, out var id)) {
-      throw new ArgumentException (
-        string.Create (
-          CultureInfo.InvariantCulture,
-          $"会话 id 必须是 UUIDv4：{text}"),
-        nameof (text)
-      );
-    }
-
-    return id;
-  }
-
-  /// <summary>
   /// Tries to convert the text representation of an identifier.
   /// </summary>
   /// <param name="text">A candidate string.</param>
