@@ -24,6 +24,7 @@ open the root:
 
 ```csharp
 using Omm;
+using Omm.Sections;
 
 if (OmmSession.TryOpen (out var session) != OmmError.None) {
   return;
@@ -37,6 +38,13 @@ if (error != OmmError.None) {
   Console.WriteLine (error);
 }
 ```
+
+`Section` lives in `Omm`, and everything else in `Omm.Sections`, so a
+consumer imports both.
+
+A new session starts with no sections. Omm does not decide what a session
+should contain: pass a section name and body when creating, or add sections
+afterwards with `Append` or `SetSection`, which create one on demand.
 
 Append to a section, then read it back:
 
@@ -85,12 +93,10 @@ updated: 2026-12-07T05:43:14Z
 
 ## 意图
 
-## 决策
-
-## 边界
-
 ## 进展
 ```
+
+Only the sections the caller named appear, in the order they were written.
 
 The title appears only in the H1 and the identifier only in the file name,
 so neither is duplicated in the front-matter.

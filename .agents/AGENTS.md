@@ -19,7 +19,7 @@ no instance state. Everything else is a struct.
 
 ### No interfaces on data
 
-`Sections` implements no collection interface. A struct that implements an
+`Section` implements no collection interface. A struct that implements an
 interface gets boxed on every interface call, and the box is a **copy**,
 so a mutation through it silently detaches from the original.
 
@@ -37,7 +37,7 @@ because the IDE pushes the opposite way.
 
 Nothing in `src/Omm` throws. The first version followed .NET convention:
 guard clauses threw `ArgumentException`, a missing session threw
-`InvalidOperationException`, and the `Sections` indexer threw
+`InvalidOperationException`, and the `Section` indexer threw
 `KeyNotFoundException`. The user rejected all of it.
 
 The rule that replaced it:
@@ -49,7 +49,7 @@ The rule that replaced it:
 - An operation with a single outcome and no value uses `TryX (out T)` and
   returns `OmmError`.
 - A lookup that can simply miss returns `bool`, or `null` such as the
-  `Sections` indexer.
+  `Section` indexer.
 - `IOException` and `UnauthorizedAccessException` are caught at the file
   system boundary and mapped to `OmmError.IoFailure`.
 
@@ -93,13 +93,42 @@ needed, `string.Equals (..., StringComparison.OrdinalIgnoreCase)` and the
 
 ### Section names are case sensitive
 
-`Sections` compares names with an ordinal comparer, so `Notes` and `notes`
+`Section` compares names with an ordinal comparer, so `Notes` and `notes`
 are two sections. This deviates from the PowerShell reference, which used
 `-eq` and therefore folded case.
 
 The deviation is deliberate. A file holding two headings that differ only
 in case reads like one section while behaving like two, which is a silent
 trap; rejecting the ambiguity is cheaper than documenting it.
+
+### The library does not decide what a session contains
+
+`OmmSession` has no `DefaultSections`, and `SessionDocument.Create` takes
+no default list. A new session holds a title and nothing else; the caller
+names each section through `Append` or `SetSection`, which create one when
+it is absent.
+
+This is the same rule as refusing to default the identity: a convenience
+list of sections the library chose on the caller's behalf is a hidden
+dependency on a state the caller cannot see. It also made the written file
+dependent on the library version rather than on the call.
+
+The side effect worth knowing: section order is now the write order, not a
+fixed sequence, and the output is shorter than the reference
+implementation's for the same calls because the reference emitted four
+empty headings. Both differences are intended.
+
+### `Section` is the map; `Omm.Sections` is everything else
+
+The `Omm` namespace holds exactly one type, `Section`. Every other type
+lives in `Omm.Sections`, in the `Sections/` directory.
+
+The split keeps the type a caller names most often free of a namespace
+import of its own, and it matches the shape the spec describes: a result
+carries `{ Meta, Section }`.
+
+`dotnet_style_namespace_match_folder` ties the namespace to the folder name,
+so a file move and a namespace edit are one change, never two.
 
 ### No `IReadOnlyList`
 
@@ -111,7 +140,7 @@ result anyway, and it hides the fact that the returned object is mutable.
 ### Give a container a capacity
 
 Construct a `List` or `Dictionary` with an estimated capacity when one is
-known, so growth does not reallocate. `Sections` uses a small constant for
+known, so growth does not reallocate. `Section` uses a small constant for
 its initial allocations.
 
 ### `default` bypasses the constructor
@@ -123,7 +152,7 @@ other path guarantees `""`, and the unbound checks would become
 `NullReferenceException` instead of `OmmError.Unbound`. Two tests caught
 exactly this.
 
-The same trap applies to `Sections`: its backing fields initialize lazily,
+The same trap applies to `Section`: its backing fields initialize lazily,
 so a mutation reached through a property that *copies* the struct is
 discarded. `SessionDocument.Sections` is therefore a `ref` property.
 
@@ -287,6 +316,17 @@ written bytes, compare against the reference implementation.
 The check that caught real problems: run the same operations through both
 implementations, normalize the timestamps with a regex, and compare byte
 for byte. Equal length and equal final byte are both worth asserting.
+
+One comparison no longer holds, and that is expected. The reference created
+four empty sections on every new session; this library creates none. For
+the same calls the reference therefore emits `## 意图` and `## 边界` and
+fixes the heading order, while this library writes only the sections the
+caller named, in write order, and the files differ.
+
+To compare the format itself rather than the default-list decision, make
+the reference's defaults explicit on both sides: create the session, then
+set each of the four sections by name through both implementations. With
+that, the bytes match after timestamp normalization.
 
 ## DocFX pitfall
 

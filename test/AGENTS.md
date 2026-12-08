@@ -21,6 +21,6 @@
 
 ## Common tasks
 
-- Targeted test: `dotnet test test/Omm/x.csproj --no-restore --filter-class Test.SectionsTests`
+- Targeted test: `dotnet test test/Omm/x.csproj --no-restore --filter-class Test.SectionTests`
 - Full test suite: `dotnet test test/Omm/x.csproj --no-restore`
 - Discover tests: `dotnet test test/Omm/x.csproj --list-tests`
