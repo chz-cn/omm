@@ -268,7 +268,7 @@ a 110-column line passes `dotnet format` cleanly. It caught nothing until
 the lines were measured by hand. Scan for them separately:
 
 ```powershell
-Get-ChildItem src/Omm/*.cs, test/Omm/*.cs | ForEach-Object {
+Get-ChildItem src/Omm/*.cs, src/Omm/Sections/*.cs, test/Omm/*.cs | ForEach-Object {
   $n = 0
   Get-Content $_.FullName | ForEach-Object {
     $n++
@@ -277,12 +277,17 @@ Get-ChildItem src/Omm/*.cs, test/Omm/*.cs | ForEach-Object {
 }
 ```
 
+**List every source directory in the glob.** `src/Omm/*.cs` does not recurse,
+so the `Sections/` subfolder is skipped entirely; a scan that names only the
+top folder reports a clean tree while ten files go unmeasured. Add each new
+source directory to the glob.
+
 The scan catches over-long lines but not a misplaced closing parenthesis.
 Check that separately, by walking each line that ends in `(` and confirming
 the matching `)` begins its own line:
 
 ```powershell
-Get-ChildItem src/Omm/*.cs, test/Omm/*.cs | ForEach-Object {
+Get-ChildItem src/Omm/*.cs, src/Omm/Sections/*.cs, test/Omm/*.cs | ForEach-Object {
   $lines = Get-Content $_.FullName
   for ($i = 0; $i -lt $lines.Count; $i++) {
     if ($lines[$i] -match '\(\s*$') {
@@ -295,13 +300,19 @@ Get-ChildItem src/Omm/*.cs, test/Omm/*.cs | ForEach-Object {
         if ($found) { break }
         $j++
       }
-      if ($found -and $j -gt $i -and $lines[$j].Trim() -notmatch '^\)[;,]?$') {
+      if ($found -and $j -gt $i -and $lines[$j].Trim() -notmatch '^\)') {
         "$($_.Name):$($i + 1) -> $($lines[$j].Trim())"
       }
     }
   }
 }
 ```
+
+The test is "the line starts with `)`", not "the line is only `)`". Matching
+`^\)[;,]?$` reports twelve false positives, because a method declaration ends
+`) {` and a chained expression can end `) is >= 0`. Both satisfy the rule.
+This was written wrong once and flagged the entire codebase; keep the loose
+`^\)` anchor.
 
 `AnalysisMode=All` plus Roslynator plus Sonar runs on every build. Fix the
 code rather than suppressing; when a suppression is genuinely right, put
