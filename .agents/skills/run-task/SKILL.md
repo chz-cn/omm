@@ -9,8 +9,7 @@ disable-model-invocation: true
 This skill takes one argument: the name of a task.
 
 Tasks live under `.agents/tasks/`. Look for them in two places: under the
-current directory, and under the user home directory (`~`). The directories
-are the authority — tasks are added over time.
+current directory, and under the user home directory (`~`).
 
 If the user gives a path instead of a name, use that file and skip the
 search.

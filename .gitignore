@@ -1,6 +1,6 @@
 
-docfx/_site/
-docfx/api/
+doc/_site/
+doc/api/
 
 **/obj/**
 

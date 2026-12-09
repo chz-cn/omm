@@ -184,13 +184,7 @@ Console.WriteLine (status.Root);
 Console.WriteLine ($"{status.Active} active of {status.Total}");
 ```
 
-## Value types
-
-Every type that carries data is a struct, so reading does not allocate.
-`Section` owns its backing storage, so do not copy it out and mutate the
-copy; call `OmmSession.SetSection` instead, which writes through to disk.
-
 ## Next
 
-- The API reference lists every public type.
-- The repository README explains the file layout and the storage rules.
+Continue with the [homepage](../index.md); the API reference lists every
+public type.
