@@ -1,61 +1,113 @@
+# Plan
 
-# plan
+Turn the user's request into one requirement document that an executor can use
+to produce the requested result. The executor is the person or agent
+responsible for producing that result. This plan guides the planning work;
+the requirement document describes the result and constraints. Do not
+implement the work described by that document.
 
-Interview the user relentlessly until you reach a shared understanding.
-Map this as a **design tree**: every decision branches into the decisions that hang off it.
+## Establish the request
 
-Work the tree in **rounds**.
-The **frontier** is every decision whose prerequisites are already settled:
-the questions you can ask *now* without guessing at answers you haven't heard yet.
+Use the user's current message and prior conversation to identify the requested
+outcome. If no concrete outcome has been stated, ask the user what they want
+the requirement document to describe. Ask in the response body and stop. Do
+not inspect the repository to guess what the user wants.
 
-Ask one question per round, chosen from the frontier. Number it, bring the facts inside the options.
-Asking multiple questions at once is bewildering.
+Once the outcome is clear, inspect the repository and other available sources
+for relevant facts. Do not ask the user for facts that can be looked up.
 
-Format a round like so:
+Do not split the request into aspects just because it has several questions or
+requirements. If separate outcomes cannot be planned coherently in one
+document, explain why and ask the user how to split them.
 
-```md
-<providing additional information to help users make decisions, serve as a link between the past and the future>
+Separate facts from decisions. The executor can resolve implementation details
+within the stated requirements. Ask the user about decisions that change which
+results are acceptable.
 
-### Q<n> : <question title>
+## Resolve unclear requirements
 
-<why did you bring up this question, stated as one point>
+Track requirements whose meaning or conditions are not yet clear. When one
+user decision changes which later decisions apply, represent that dependency
+as a branch in a decision tree. Do not invent dependencies between unrelated
+decisions, and do not use the tree to imply an order among requirements for
+the finished result.
 
-1. **<a way the decision could go>:** <why it is worth choosing, and the facts and costs that bear on it>
-2. **<another way>:** <the same>
-...
-```
+Ask one question per turn when an answer is needed to define the requested
+result, its constraints, or its completion condition. Ask in the response
+body, not through a tool call. After the user answers, update the unresolved
+requirements and decision dependencies before asking again.
 
-Each round the user answer reshapes the tree: a settled decision pushes the frontier outward and unblocks the questions that depended on it.
-Recompute the frontier and ask the next question. A question whose answer depends on a question still open belongs to a *later* round, not this one.
+Each question must ask for one decision. Its alternatives must answer the same
+question. If choosing an alternative requires making multiple independent
+decisions, split them into separate questions. Always present multiple
+meaningful alternatives; do not invent fake options. If no genuine alternative
+exists, investigate whether the issue is a fact or an implementation choice
+instead of presenting it as a user decision.
 
-Finding *facts* is your job, never the user's.
-Don't ask the user for anything you could look up yourself.
-The *decisions* are the user's: put each to them and wait.
+State why the decision matters and explain the consequences of the
+alternatives. A recommendation may follow the alternatives, but label it as a
+recommendation and explain its basis. Do not present it as the user's
+decision. Keep question wording natural; use numbering or a short heading when
+it helps the user follow the discussion, but do not force a fixed template.
 
-## Offer the aspects first
+Do not ask about choices the executor can make without changing whether the
+result satisfies the requirements.
 
-Before saying anything, first look up the relevant information.
-Then list the main aspects the work splits into and ask the user which one
-this session should plan first.
+## Write the requirement document
 
-If you cannot fully grasp all the content, break it down and indicate that each part requires a separate session to run 'plan' again.
-Breaking down the work means starting another session; it does not mean planning multiple aspects here.
+Start from the requested result. Derive requirements from that result and
+from constraints the user has established. Do not retain a convention only
+because it already exists.
 
-## Create Task file
+A requirement states something that must be true of the result, its
+constraints, or its completion. For its stated conditions, an executor must
+be able to determine whether it is satisfied from available evidence. A
+constraint limits which results or solutions are acceptable. State what it
+constrains and how to determine whether it is satisfied.
 
-Once the aspect is picked, discuss the naming of file and create it.
+Include relevant environment and context as required conditions when they
+constrain the result. State what an SDK or tool requirement applies to; do not
+leave its role implicit. Describe the required result, not an implementation,
+unless the implementation itself is required. Split a requirement when parts
+can be satisfied or violated independently.
 
-Write decisions into the record when they are made, rather than waiting until the end.
-Decisions that exist only in the conversation cannot be accessed in other session.
+Use consistent terms and direct sentences. Apply the clarity principles of
+ASD-STE100 without changing necessary domain meaning.
 
-Please write the Task file from first principles thinking, and pursue the effects of ASD-STE100.
+Use one H1 title and a short introduction. Add H2 groups when they help
+readers find related requirements; group by subject, not implementation order.
+Do not add groups just to satisfy a template. Write each independently
+judgeable requirement as a short paragraph. Use bullets or numbering only when
+they make genuinely parallel items easier to read. The order of requirements
+does not imply execution order.
 
-Put the Task file under `.agents/tasks/local/`. Git ignores that directory.
+Use stable identifiers only when requirements need to be referenced
+individually. Do not make identifiers depend on position.
 
-## Stop when nothing is assumed
+Do not include planning dialogue, decision history, rejected alternatives, or
+temporary status. Do not create separate sections for exclusions, acceptance
+criteria, or examples. Express necessary boundaries and completion conditions
+as requirements. Do not duplicate requirements as a second expected-output
+list.
 
-The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed.
+## Check and finish
 
-Before the session ends, give back the decisions you recorded to the user one by one, and ask whether each decision is still valid.
-Only give feedback on major decisions, not every single one.
-Assume the user might change their mind at any time.
+Read the requirement document as an executor who has not seen the planning
+conversation. Check that the executor can identify the required result and
+proceed without a blocking question. Check that every agreed outcome is
+represented, every requirement has judgeable conditions, and no requirements
+conflict under the same conditions.
+
+If a check fails, continue planning and resolve the missing decision. Do not
+try to eliminate assumptions that do not affect the required result. Ask the
+user to confirm that the document captures the intended result.
+
+Before closing, list each decision that affects the required outcome,
+constraints, or completion condition, and ask the user whether it still stands.
+If a decision changes, update the requirement document and recheck its coverage,
+judgeability, conflicts, and readiness for an executor.
+
+Agree on the filename and location with the user. The user decides whether
+the document is one-off or reusable. Put a one-off document under
+`.agents/tasks/local/`; put a reusable document in a tracked location. Offer
+a filename if useful, but do not overwrite an existing file.

@@ -6,30 +6,49 @@ disable-model-invocation: true
 
 # run-task
 
-This skill takes one argument: the name of a task.
+Use this skill to execute one task selected by the user.
 
-Looking for tasks under `.agents/tasks/` and `~/.agents/tasks/`.
+The user must provide a task name or path. If they do not, ask which task to
+run. Do not search for a task or guess what they want.
 
-All the stuff under those trees are tasks.
-If the user doesn’t run a file, it’s like it doesn’t exist.
+The user may include additional instructions with the task name or path. Treat
+them as input to this execution, not as another task to locate.
 
-If the user gives a path instead of a name, follow that.
-Otherwise find the file by name, searching both trees recursively:
+## Find the task
 
-- One file matches. Read it, then act on it as described below.
-- No file matches. Report that the task was not found. Do not pick a task to
-  run instead.
-- More than one file matches. Report the ambiguous name with every matching
-  path, and let the user choose.
+Search for named tasks under `.agents/tasks/` and `~/.agents/tasks/`. Every
+file in these trees is a candidate task; do not filter candidates by directory,
+front matter, or file contents.
 
-## After you read it
+If the user provides a path, use that path. Do not search for another task if
+the path does not exist.
 
-A task is written as prose. It says what to achieve, where the boundary
-lies, and why each thing was settled that way. Act on it directly; do not
-stop to confirm what it already states.
+If the user provides a name, search both task trees recursively. Use file names
+to find matches; do not read task contents during the search.
 
-Do not modify task files during execution.
+- If one file matches, read that file and follow it.
+- If no file matches, report that the task was not found. Do not choose a
+  different task.
+- If more than one file matches, report every matching path and ask the user
+  to choose.
 
-If you think there is a major issue with the task, tell the user that they might need to rerun `plan`.
+Do not read other task files unless the selected task explicitly refers to
+them or the user asks you to.
 
-If you think there are ambiguous points, explain them to the user.
+## Execute the task
+
+Treat the selected task as the source of the required outcome and constraints.
+Read it, then act on it directly. Do not ask the user to confirm requirements
+that it already states.
+
+Use the user's additional instructions as supplemental input. If they conflict
+with the selected task in a way that could change the required result, pause
+and ask the user which instruction to follow.
+
+Resolve facts and implementation details from available sources when they do
+not change the required result. If an unresolved ambiguity or conflict could
+change the result, stop before doing affected work and ask the user. Explain
+what is unclear and why it blocks execution.
+
+Do not modify the selected task file during execution. You may create or
+modify other files when the selected task requires it.
