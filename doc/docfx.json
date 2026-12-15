@@ -1,18 +1,4 @@
 {
-  "metadata": [
-    {
-      "src": [
-        {
-          "src": "../src",
-          "files": [
-            "**/*.csproj"
-          ]
-        }
-      ],
-      "dest": "api",
-      "includePrivateMembers": false
-    }
-  ],
   "build": {
     "content": [
       {
