@@ -1,40 +1,44 @@
-# Markdown format
+# Markdown conventions
 
-These rules apply to every Markdown file in this repository, including
-`README.md`, the guides under `doc/`, and the notes under `.agents/`.
+These conventions apply to every Markdown file in the repository, including
+`README.md`, the guides under `doc/`, and the notes under `.agents/`. Use
+standard Markdown that remains readable and valid without a specific website
+generator. Follow the repository's `.editorconfig` for encoding,
+indentation, line endings, and final newlines (two-space indentation, LF,
+UTF-8, and a final newline). Do not leave trailing whitespace.
 
-## Headings and lists
+## Structure and readability
 
-- Use standard Markdown headings and lists. Do not use tables in README or
-  AGENTS-style files.
-- Use an H1 title, then H2 sections in a deliberate order. A README opens
-  with a short description before its first H2.
-- Keep headings sentence case. Code, paths, and identifiers keep their exact
-  spelling.
+Use one H1 for a standalone document. Add H2 sections when they help readers
+navigate the content. Keep headings in sentence case; preserve exact spelling
+for code, paths, and identifiers.
 
-## Line length
+Prefer short paragraphs. Use lists when the content is a set of parallel
+items or steps. Do not force prose into a list. Do not use tables in README
+or AGENTS-style files. Use a table elsewhere only when it makes a real
+comparison easier to understand.
 
-- Wrap prose at 80 columns. The formatter does not enforce this limit, so
-  check it by hand when editing prose-heavy files.
-- Code blocks follow the line length rules of the language they contain; see
-  the C# rules for C# samples.
+Leave a blank line around headings, paragraphs, lists, and fenced code blocks.
+Do not add blank lines inside a list unless its structure requires them.
 
-## Whitespace
+## Line length and code
 
-- Use two spaces for indentation, LF line endings, and UTF-8 with a final
-  newline. These come from `.editorconfig` for `[*]`.
-- Do not leave trailing whitespace.
-- Put one blank line around headings, lists, fenced blocks, and paragraphs.
+Wrap prose lines at 80 columns. The formatter does not enforce this limit, so
+check it when editing prose-heavy files. Follow the relevant language guide
+for code inside fenced blocks.
+
+Use fenced code blocks and name the language when it is known. Keep examples
+consistent with the documented behavior.
 
 ## Links and paths
 
-- In prose, use forward slashes (`/`) for paths, including Windows examples.
-- Use links relative to the page that contains them, because DocFX resolves
-  references from the source page's directory.
-- When a file is referenced inline, link it with its full path relative to
-  the working directory, or an absolute path, so the destination is
-  unambiguous.
+Use forward slashes in paths. Use links relative to the page that contains
+them, because DocFX resolves references from the source page's directory,
+and verify that each target exists. When a file is referenced inline, link
+it with its full path relative to the working directory, or an absolute
+path, so the destination is unambiguous. Use standard Markdown links; do
+not depend on generator-specific link syntax.
 
 ## Site pages
 
-- Update `doc/toc.yml` when adding, removing, or renaming a page under `doc/`.
+Update `doc/toc.yml` when adding, removing, or renaming a page under `doc/`.

@@ -1,29 +1,72 @@
-# C# format
+# C# project conventions
 
-The `.editorconfig` files and the Roslyn, Roslynator, Sonar, and CA analyzers
-are the source of truth. This page records the decisions a reader would not
-infer from the configured rules, plus the checks the formatter does not run.
+This guide records formatting conventions that are not clear from the code.
+`.editorconfig`, project configuration, and analyzers define the automated
+rules. Follow the documentation rules in `documentation.md` for XML comments.
 
-## Line length and parentheses
+## Types and values
 
-- Keep lines at or under 80 columns. `max_line_length = 80` is declared in
-  `.editorconfig` but the Roslyn formatter does not act on it, so a
-  longer line passes `dotnet format` cleanly. Measure by hand.
-- When an argument or parameter list breaks after the opening parenthesis,
-  put the closing parenthesis on its own line. This applies to calls, `new`,
-  lambdas, and nested calls, not just declarations:
+Use a struct for every type that carries data. Static classes are the
+exception when a type has no instance state. Do not change a type's
+semantics only to satisfy a formatting or analyzer preference.
+
+Remember that `default` bypasses a struct constructor. Define and preserve
+the behavior of default values, and do not rely on a constructor having run.
+
+A data struct must not implement collection interfaces: an interface call
+boxes a copy, so mutations can be lost. Mutate a struct through the original
+value or a `ref` property.
+
+Use the concrete `List<T>` type as a return type when callers need the
+collection directly. Give a `List` or `Dictionary` an estimated capacity
+when the size is known.
+
+## Errors and equality
+
+Do not throw exceptions for expected failures. Return an error value beside
+the result, and catch file-system exceptions at the I/O boundary.
+
+Give enum members explicit numeric values. Roslynator RCS1161 requires this,
+and callers branch on the member rather than on a message string.
+
+Compare string names ordinally and case-sensitively. Do not add equality
+operators to value types; use `IEquatable<T>` and named equality methods when
+value equality is part of the type's contract.
+
+Prefer `a.AsSpan ().SequenceEqual (b)` over
+`string.Equals (a, b, StringComparison.Ordinal)`. A null string has an empty
+span, so the two compare equal to `""`; when the distinction matters, compare
+lengths as well. Use `string.Equals (..., StringComparison.OrdinalIgnoreCase)`
+and the `OrdinalIgnoreCase` comparer where case folding is needed.
+
+## Namespaces and visibility
+
+Keep namespaces aligned with folders; `dotnet_style_namespace_match_folder`
+treats a move and a rename as one change.
+
+Do not add `InternalsVisibleTo`. Every behavior must be reachable through the
+public API.
+
+## Formatting and naming
+
+Follow `.editorconfig` for automated formatting and naming. C# source lines
+must not exceed 80 columns; the formatter does not enforce this limit.
+
+Put a space before method-call and method-declaration parentheses. When an
+argument or parameter list breaks after the opening parenthesis, put the
+closing parenthesis on its own line. This applies to calls, `new`, lambdas,
+nested calls, collection expressions, and generic argument lists, not just
+declarations:
 
 ```csharp
-public SessionResult Create (
+public void Create (
   string title,
-  string identity,
-  string? section,
-  string content
+  string identity
 ) {
 ```
 
-- A nested break keeps its own closing parenthesis on a line before the
-  outer one:
+A nested call that breaks keeps the same shape, so the inner closing
+parenthesis ends its own line before the outer one:
 
 ```csharp
 string profile = Environment.GetFolderPath (
@@ -31,74 +74,20 @@ string profile = Environment.GetFolderPath (
 );
 ```
 
-- The same rule applies to multi-line collection expressions and generic
-  argument lists.
+Use the configured `var` preferences: infer types when the type is apparent
+or not a built-in type; spell built-in types explicitly for local variables,
+parameters, and members.
 
-## Value types and data
+Keep guard clauses and clear `if`/`else` statements when they are easier to
+read than a conditional expression. `IDE0045` and `IDE0046` are suppressed
+because the IDE pushes the opposite way.
 
-- Make every type that carries data a struct. Services are structs holding
-  only the root path. A class is the exception; `OmmConfiguration` and
-  `OmmTimestamp` stay static classes because they hold no instance state.
-- Do not implement a collection interface on a data struct. A boxed
-  interface call mutates a copy and silently detaches from the original.
-- Return the concrete `List<T>` from reads rather than `IReadOnlyList<T>`,
-  so callers index without a dispatch. `CA1002` is suppressed for this in
-  `src/Omm/.editorconfig`.
-- Give a `List` or `Dictionary` an estimated capacity when the size is
-  known, so growth does not reallocate.
-- Remember that `default` bypasses the constructor. `OmmSession.Root` is
-  `this._root ?? ""`, not an auto-property, so an unbound session reports
-  `OmmError.Unbound` instead of throwing `NullReferenceException`.
-- `Section` backs its storage with lazily initialized fields, so a mutation
-  reached through a property that copies the struct is discarded. Use
-  `SessionDocument.Sections`, which is a `ref` property, for in-place
-  edits.
+Use the configured naming rules. Private non-constant fields use
+`_snake_case`; public members and constants use PascalCase.
 
-## Conditionals, errors, and operators
+Place `using` directives outside the namespace, with `System` directives
+first and separate from other groups. Use file-scoped namespaces.
 
-- Keep conditionals as statements. Do not fold a guard clause or an
-  if/else assignment into a `?:` expression. `IDE0045` and `IDE0046` are
-  suppressed because the IDE pushes the opposite way.
-- Nothing in `src/Omm` throws. An operation returning a session returns
-  `(SessionResult, OmmError)` and also carries the error in its `Error`
-  property; a scalar operation returns `(T, OmmError)`; a single-outcome
-  operation uses `TryX (out T)` and returns `OmmError`; a lookup that can
-  simply miss returns `bool` or `null`, as the `Section` indexer does.
-  Catch `IOException` and `UnauthorizedAccessException` at the file system
-  boundary and map them to `OmmError.IoFailure`.
-- Give `OmmError` members explicit numeric values; Roslynator RCS1161
-  requires it and callers branch on the member rather than a message string.
-- Do not write `operator ==` or `operator !=` for a value type. Keep
-  `IEquatable<T>.Equals` for callers and equality assertions. CA2231,
-  which asks for the operators back, is suppressed with CA1815 in
-  `src/Omm/.editorconfig`.
-
-## Comparisons, names, and namespaces
-
-- Prefer `a.AsSpan ().SequenceEqual (b)` over
-  `string.Equals (a, b, StringComparison.Ordinal)`, with a space before the
-  empty-argument parentheses. A null string has an empty span, so the two
-  compare equal to `""`; the library accepts that as one "no text" state.
-  When the distinction matters, compare lengths as well.
-- Use `string.Equals (..., StringComparison.OrdinalIgnoreCase)` and the
-  `OrdinalIgnoreCase` comparer where case folding is actually needed.
-- Section names are case sensitive and compared ordinally, so `Notes` and
-  `notes` are two sections.
-- The `Omm` namespace holds exactly one type, `Section`. Every other type
-  lives in `Omm.Sections` under `src/Omm/Sections/`.
-- Keep a file's namespace in step with its folder;
-  `dotnet_style_namespace_match_folder` makes a move and a rename one change.
-- `SessionDocument.Create` takes no default section list, and `OmmSession`
-  has no `DefaultSections`. A new session has a title and nothing else; the
-  caller names each section through `Append` or `SetSection`.
-
-## Suppressions
-
-- Fix code rather than suppressing a diagnostic. When a suppression is
-  genuinely right, put it in the nearest `.editorconfig` with a comment
-  explaining why, following `src/Omm/.editorconfig`.
-- `src/Omm/.editorconfig` suppresses CA1815, CA2231, CA1002, CA1711,
-  IDE0045, and IDE0046 for the reasons above. `test/Omm/.editorconfig`
-  relaxes CA2007, CS1591, CA1515, IDE0045, and IDE0046 for tests. Do not
-  add `InternalsVisibleTo`; every behavior must be reachable through the
-  public API.
+Place justified analyzer suppressions in the nearest `.editorconfig` and
+explain the reason there. Do not add a suppression only to silence a
+diagnostic without understanding the project rule.
