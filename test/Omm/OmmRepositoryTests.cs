@@ -517,9 +517,7 @@ public sealed class OmmRepositoryTests {
       "---\nidentity: alice\nIDENTITY: alice\ncreated: "
         + ValidCreated + "\n---",
       "---\nidentity: alice\ncreated: " + ValidCreated
-        + "\nunknown: one\nunknown: two\n---",
-      "---\nidentity: alice\ncreated: " + ValidCreated
-        + "\nunknown: one\nUNKNOWN: two\n---",
+        + "\ncreated: " + ValidCreated + "\n---",
     ];
 
     foreach (string text in texts) {
@@ -528,6 +526,21 @@ public sealed class OmmRepositoryTests {
       Assert.Equal (
         ReadSliceError.DuplicateField,
         repository.ReadSlice (id).Error
+      );
+    }
+
+    string[] unknownDuplicates = [
+      "---\nidentity: alice\ncreated: " + ValidCreated
+        + "\nunknown: one\nunknown: two\n---",
+      "---\nidentity: alice\ncreated: " + ValidCreated
+        + "\nunknown: one\nUNKNOWN: two\n---",
+    ];
+
+    foreach (string text in unknownDuplicates) {
+      context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (text));
+
+      Assert.Equal (
+        ReadSliceError.None, repository.ReadSlice (id).Error
       );
     }
   }

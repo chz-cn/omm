@@ -471,6 +471,76 @@ public sealed class SliceWriteTests {
     }
   }
 
+  [Fact]
+  public void Archive_PreservesBlankAndUnknownLinesByteForByte () {
+    using var context = new SliceTestContext ();
+    context.AddIdentity ("alice");
+    var repository = context.Open ();
+    const string header = "---\n"
+      + "\n"
+      + "custom:  raw  \n"
+      + "created: " + ValidCreated + "\n"
+      + "\n"
+      + "append: divider\n"
+      + "  indented: keep\n"
+      + "identity: alice\n"
+      + "   \n"
+      + "last: tail:part\n"
+      + "---";
+    byte[] body = Concat (
+      [0x0A, 0xFF, 0x00],
+      Encoding.UTF8.GetBytes ("body\n")
+    );
+    SliceId id = context.SeedSlice (
+      repository, "alice", Concat (Encoding.UTF8.GetBytes (header), body)
+    );
+
+    Assert.Equal (
+      ArchiveSliceError.None, repository.Archive (id)
+    );
+
+    byte[] archived = context.ReadSliceBytes (id);
+    int headerEnd = FindHeaderEnd (archived);
+    string archivedHeader = Encoding.UTF8.GetString (
+      archived, 0, headerEnd
+    );
+    string[] lines = archivedHeader.Split ('\n');
+
+    Assert.Equal ("---", lines[0]);
+    Assert.Equal ("identity: alice", lines[1]);
+    Assert.Equal ("created: " + ValidCreated, lines[2]);
+    Assert.StartsWith (
+      "archived: ", lines[3], StringComparison.OrdinalIgnoreCase
+    );
+    Assert.Matches (
+      "^archived: [0-9]{4}-[0-9]{2}-[0-9]{2}T"
+        + "[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      lines[3]
+    );
+    Assert.Equal ("---", lines[^1]);
+    Assert.DoesNotContain (
+      "append:", archivedHeader, StringComparison.OrdinalIgnoreCase
+    );
+
+    string standardPrefix = "---\n"
+      + "identity: alice\n"
+      + "created: " + ValidCreated + "\n"
+      + lines[3] + "\n";
+    int standardLength = Encoding.UTF8.GetByteCount (standardPrefix);
+    byte[] expectedPreserved = Encoding.UTF8.GetBytes (
+      "\ncustom:  raw  \n\n  indented: keep\n   \nlast: tail:part\n"
+    );
+    int closingStart = headerEnd - 3;
+
+    Assert.Equal (
+      expectedPreserved, archived[standardLength..closingStart]
+    );
+    Assert.Equal (
+      Concat (Encoding.UTF8.GetBytes ("---"), body),
+      archived[closingStart..]
+    );
+  }
+
   private static void AssertAppendBytes (
     byte[] previous,
     byte[] content,

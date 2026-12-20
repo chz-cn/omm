@@ -14,10 +14,13 @@ public static class Timestamp {
   public static string Format (DateTime value) => value.ToString (
     TimestampPattern, CultureInfo.InvariantCulture);
 
-  public static bool TryParse (string? text, out DateTime value) {
+  public static bool TryParse (string? text, out DateTime value)
+    => TryParse (text.AsSpan (), out value);
+
+  public static bool TryParse (ReadOnlySpan<char> text, out DateTime value) {
     value = default;
 
-    return !string.IsNullOrEmpty (text)
+    return !text.IsEmpty
       && DateTime.TryParseExact (
         text,
         TimestampPattern,

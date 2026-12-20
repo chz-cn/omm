@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Security;
 using System.Text;
+
+using Microsoft.Win32.SafeHandles;
 
 using Omm.Paths;
 using Omm.Slices;
@@ -13,33 +14,59 @@ using Omm.Storage;
 
 namespace Omm.Format;
 
-public struct SliceFrontMatterFields {
-  public bool HasIdentity { get; set; }
+public readonly record struct SliceFrontMatterFields {
+  public string Identity { get; init; }
 
-  public string? Identity { get; set; }
+  public string Created { get; init; }
 
-  public bool HasCreated { get; set; }
+  public SliceAppend? Append { get; init; }
 
-  public string? Created { get; set; }
-
-  public bool HasAppend { get; set; }
-
-  public SliceAppend Append { get; set; }
-
-  public bool HasArchived { get; set; }
-
-  public string? Archived { get; set; }
+  public string? Archived { get; init; }
 }
 
-public readonly struct UnknownFieldLine {
-  public UnknownFieldLine (int start, int length) {
+public readonly record struct SliceFrontMatterLineRange {
+  public SliceFrontMatterLineRange (int start, int end) {
     this.Start = start;
-    this.Length = length;
+    this.End = end;
   }
 
   public int Start { get; }
 
-  public int Length { get; }
+  public int End { get; }
+
+  public bool IsEmpty => this.Start == this.End;
+}
+
+public readonly record struct SliceFrontMatterLayout {
+  public SliceFrontMatterFields Fields { get; init; }
+
+  public int BodyStart { get; init; }
+
+  public int ContentEnd { get; init; }
+
+  public int FrontMatterEnd => this.ContentEnd;
+
+  public ReadSliceError Error { get; init; }
+
+  public SliceFrontMatterLineRange IdentityLine { get; init; }
+
+  public SliceFrontMatterLineRange CreatedLine { get; init; }
+
+  public SliceFrontMatterLineRange AppendLine { get; init; }
+
+  public SliceFrontMatterLineRange ArchivedLine { get; init; }
+
+  public void Deconstruct (
+    out SliceFrontMatterFields fields,
+    out int bodyStart,
+    out int contentEnd,
+    out ReadSliceError error
+  ) {
+    fields = this.Fields;
+    bodyStart = this.BodyStart;
+    contentEnd = this.ContentEnd;
+    error = this.Error;
+  }
 }
 
 public static class SliceFrontMatter {
@@ -48,37 +75,69 @@ public static class SliceFrontMatter {
   private const string CreatedKey = "created";
   private const string AppendKey = "append";
   private const string ArchivedKey = "archived";
-  private const int PageSize = 4096;
+  private const string AppendNoneText = "None";
+  private const string AppendDividerText = "divider";
+  private const string AppendTimestampText = "timestamp";
+  private const int IoBufferSize = 64 * 1024;
+  private const int MaxIdentityLength = 64;
+  private const int TimestampLength = 20;
+  private const int MaxAppendLength = 9;
+
+  private const uint IdentityBit = 1u << 0;
+  private const uint CreatedBit = 1u << 1;
+  private const uint AppendBit = 1u << 2;
+  private const uint ArchivedBit = 1u << 3;
+  private const uint StandardKeyMask
+    = IdentityBit | CreatedBit | AppendBit | ArchivedBit;
 
   private static readonly UTF8Encoding _utf8 = new (false);
 
   public static (
     SliceFrontMatterFields Fields, ReadSliceError Error
   ) ReadFile (string path) {
-    var (fields, _, error, _) = ReadFileLayout (path, false);
+    SliceFrontMatterLayout layout = ReadFileLayout (path);
 
-    return (fields, error);
+    return layout.Error is ReadSliceError.None
+      ? (layout.Fields, ReadSliceError.None)
+      : (default, layout.Error);
   }
 
-  public static (
-    SliceFrontMatterFields Fields,
-    int BodyStart,
-    ReadSliceError Error,
-    List<UnknownFieldLine>? UnknownLines
-  ) ReadFileLayout (string path, bool collectUnknownLines) {
+  public static SliceFrontMatterLayout ReadFileLayout (string path)
+    => ReadFileLayout (
+      path, GC.AllocateUninitializedArray<byte> (IoBufferSize)
+    );
+
+  public static SliceFrontMatterLayout ReadFileLayout (
+    string path, Span<byte> buffer) {
     try {
-      using FileStream stream = new (
+      using SafeFileHandle handle = File.OpenHandle (
         path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
       );
-      long length = stream.Length;
 
-      if (length is 0) {
+      if (RandomAccess.GetLength (handle) is 0) {
         return ReadFailure (ReadSliceError.FrontMatterMissing);
       }
 
-      int pageSize = (int)Math.Min (length, PageSize);
+      Span<char> valueBuffer = stackalloc char[MaxIdentityLength];
+      Parser parser = new (valueBuffer);
+      long offset = 0;
 
-      return ReadStream (stream, pageSize, collectUnknownLines);
+      while (parser.Status is ParserStatus.NeedMore) {
+        int read = RandomAccess.Read (handle, buffer, offset);
+
+        if (read is 0) {
+          break;
+        }
+
+        offset += read;
+        parser.Feed (buffer[..read]);
+      }
+
+      if (parser.Status is ParserStatus.NeedMore) {
+        parser.Finish ();
+      }
+
+      return parser.ToLayout ();
     }
     catch (FileNotFoundException) {
       return ReadFailure (ClassifyMissingPath (path));
@@ -106,28 +165,6 @@ public static class SliceFrontMatter {
     }
   }
 
-  public static (
-    SliceFrontMatterFields Fields,
-    int BodyStart,
-    ReadSliceError Error,
-    List<UnknownFieldLine>? UnknownLines
-  ) ParseBytes (byte[] bytes, bool collectUnknownLines) {
-    Parser parser = new (collectUnknownLines);
-
-    parser.Feed (bytes);
-
-    if (parser.Status is ParserStatus.NeedMore) {
-      parser.Finish ();
-    }
-
-    return (
-      parser.Fields,
-      parser.BodyStart,
-      parser.Error,
-      parser.UnknownLines
-    );
-  }
-
   public static void WriteStandardFields (
     Stream destination, SliceMeta meta) {
     WriteText (destination, Fence + "\n");
@@ -146,78 +183,76 @@ public static class SliceFrontMatter {
     }
   }
 
+  public static void WriteStandardFields (
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer,
+    SliceMeta meta
+  ) {
+    WriteLiteral (destination, ref position, "---\n"u8);
+    WriteField (destination, ref position, buffer, IdentityKey, meta.Identity);
+    WriteField (destination, ref position, buffer, CreatedKey, meta.Created);
+
+    if (meta.Append is SliceAppend append) {
+      WriteField (
+        destination,
+        ref position,
+        buffer,
+        AppendKey,
+        SliceAppendText.Format (append)
+      );
+    }
+
+    if (meta.Archived is string archived) {
+      WriteField (
+        destination, ref position, buffer, ArchivedKey, archived
+      );
+    }
+  }
+
   public static void WriteClosingFence (Stream destination) {
     WriteText (destination, Fence);
   }
 
-  public static byte[] Write (
-    SliceMeta meta,
-    byte[]? sourceBytes,
-    List<UnknownFieldLine>? unknownLines
-  ) {
-    using MemoryStream stream = new ();
-
-    WriteStandardFields (stream, meta);
-
-    if (sourceBytes is not null && unknownLines is not null) {
-      foreach (UnknownFieldLine line in unknownLines) {
-        stream.Write (
-          sourceBytes.AsSpan (line.Start, line.Length)
-        );
-        stream.WriteByte ((byte)'\n');
-      }
-    }
-
-    WriteClosingFence (stream);
-
-    return stream.ToArray ();
+  public static void WriteClosingFence (
+    SafeFileHandle destination, ref long position) {
+    WriteLiteral (destination, ref position, "---"u8);
   }
 
-  private static (
-    SliceFrontMatterFields Fields,
-    int BodyStart,
-    ReadSliceError Error,
-    List<UnknownFieldLine>? UnknownLines
-  ) ReadFailure (ReadSliceError error)
-    => (default, 0, error, null);
+  private static SliceFrontMatterLayout ReadFailure (ReadSliceError error)
+    => new () { Error = error };
 
   private static ReadSliceError ClassifyMissingPath (string path)
     => PathRules.ClassifyNotFound (path) is PathEntryStatus.Missing
       ? ReadSliceError.SliceNotFound
       : ReadSliceError.IoFailure;
 
-  private static (
-    SliceFrontMatterFields Fields,
-    int BodyStart,
-    ReadSliceError Error,
-    List<UnknownFieldLine>? UnknownLines
-  ) ReadStream (
-    Stream stream, int pageSize, bool collectUnknownLines) {
-    Span<byte> buffer = stackalloc byte[pageSize];
-    Parser parser = new (collectUnknownLines);
+  private static void WriteLiteral (
+    SafeFileHandle destination,
+    ref long position,
+    ReadOnlySpan<byte> text
+  ) {
+    RandomAccess.Write (destination, text, position);
+    position += text.Length;
+  }
 
-    while (parser.Status is ParserStatus.NeedMore) {
-      int read = stream.Read (buffer);
+  private static void WriteField (
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer,
+    string key,
+    string value
+  ) {
+    int offset = 0;
 
-      if (read is 0) {
-        break;
-      }
+    offset += _utf8.GetBytes (key.AsSpan (), buffer[offset..]);
+    buffer[offset++] = (byte)':';
+    buffer[offset++] = (byte)' ';
+    offset += _utf8.GetBytes (value.AsSpan (), buffer[offset..]);
+    buffer[offset++] = (byte)'\n';
 
-      parser.Feed (buffer[..read]);
-    }
-
-    if (parser.Status is ParserStatus.NeedMore) {
-      parser.Finish ();
-    }
-
-    return parser.Status is ParserStatus.Closed
-      ? (
-        parser.Fields,
-        parser.BodyStart,
-        ReadSliceError.None,
-        parser.UnknownLines
-      )
-      : ReadFailure (parser.Error);
+    RandomAccess.Write (destination, buffer[..offset], position);
+    position += offset;
   }
 
   private static void WriteText (Stream stream, string text) {
@@ -257,15 +292,11 @@ public static class SliceFrontMatter {
     Archived = 4,
   }
 
-  private sealed class Parser {
-    private readonly StringBuilder _keyBuilder = new ();
-    private readonly StringBuilder _valueBuilder = new ();
-    private readonly HashSet<string> _unknownKeys
-      = new (StringComparer.OrdinalIgnoreCase);
-    private readonly List<UnknownFieldLine>? _unknownLines;
+  private ref struct Parser {
+    private readonly Span<char> _valueChars;
     private SliceFrontMatterFields _fields;
-    private ParserStatus _status = ParserStatus.NeedMore;
-    private ParserState _state = ParserState.Opening;
+    private ParserStatus _status;
+    private ParserState _state;
     private ReadSliceError _error;
     private int _position;
     private int _lineStart;
@@ -274,25 +305,31 @@ public static class SliceFrontMatter {
     private int _keyPendingSpaces;
     private int _valuePendingSpaces;
     private bool _pendingColon;
-    private bool _lineIsUnknown;
     private bool _atLineStart;
     private FieldKind _currentKind;
     private int _utf8Expected;
     private int _utf8Min;
     private int _utf8Max;
     private int _utf8Codepoint;
+    private int _keyLength;
+    private char _keyFirst;
+    private char _keyPrev;
+    private uint _keyCandidates;
+    private uint _seenMask;
+    private int _valueLength;
+    private SliceFrontMatterLineRange _identityLine;
+    private SliceFrontMatterLineRange _createdLine;
+    private SliceFrontMatterLineRange _appendLine;
+    private SliceFrontMatterLineRange _archivedLine;
 
-    public Parser (bool collectUnknownLines) {
-      this._unknownLines = collectUnknownLines ? [] : null;
+    public Parser (Span<char> valueChars) {
+      this._valueChars = valueChars;
+      this.ResetLine ();
     }
-
-    public SliceFrontMatterFields Fields => this._fields;
 
     public int BodyStart { get; private set; }
 
-    public ReadSliceError Error => this._error;
-
-    public List<UnknownFieldLine>? UnknownLines => this._unknownLines;
+    public int ContentEnd { get; private set; }
 
     public ParserStatus Status => this._status;
 
@@ -322,6 +359,7 @@ public static class SliceFrontMatter {
 
       if (this._state is ParserState.AfterFence) {
         this.BodyStart = this._position;
+        this.ContentEnd = this._lineStart;
         this._status = ParserStatus.Closed;
         return;
       }
@@ -329,101 +367,186 @@ public static class SliceFrontMatter {
       this.Fail (ReadSliceError.FrontMatterMissing);
     }
 
+    public SliceFrontMatterLayout ToLayout () {
+      if (this._status is not ParserStatus.Closed) {
+        return new SliceFrontMatterLayout {
+          Error = this._status is ParserStatus.Error
+            ? this._error
+            : ReadSliceError.FrontMatterMissing,
+        };
+      }
+
+      return new SliceFrontMatterLayout {
+        Fields = this._fields,
+        BodyStart = this.BodyStart,
+        ContentEnd = this.ContentEnd,
+        Error = ReadSliceError.None,
+        IdentityLine = this._identityLine,
+        CreatedLine = this._createdLine,
+        AppendLine = this._appendLine,
+        ArchivedLine = this._archivedLine,
+      };
+    }
+
     private static bool IsInvalidUtf8Lead (byte value)
       => value >= 0x80 && (value <= 0xC1 || value >= 0xF5);
-
-    private static bool IsValidKey (StringBuilder key) {
-      int length = key.Length;
-
-      if (length is 0) {
-        return false;
-      }
-
-      char first = key[0];
-
-      if (first is '-' or '?' or ':') {
-        if (length < 2) {
-          return true;
-        }
-
-        char next = key[1];
-
-        if (next == ' ' || char.IsWhiteSpace (next)
-          || char.IsControl (next)) {
-          return false;
-        }
-      } else if (IsIndicator (first)) {
-        return false;
-      }
-
-      for (int index = 0; index < length; index++) {
-        char value = key[index];
-
-        if (char.IsControl (value)) {
-          return false;
-        }
-
-        if (value is ',' or '[' or ']' or '{' or '}') {
-          return false;
-        }
-
-        if (value != ' ' && char.IsWhiteSpace (value)) {
-          return false;
-        }
-
-        if (value is '#' && index > 0 && key[index - 1] is ' ') {
-          return false;
-        }
-
-        if (value is ':'
-          && index + 1 < length
-          && key[index + 1] is ' ' or '\t') {
-          return false;
-        }
-      }
-
-      return true;
-    }
 
     private static bool IsIndicator (char value)
       => value is '-' or '?' or ':' or ',' or '[' or ']' or '{' or '}'
         or '#' or '&' or '*' or '!' or '|' or '>' or '\'' or '"' or '%'
         or '@' or '`';
 
-    private static FieldKind GetFieldKind (StringBuilder key) {
-      if (EqualsAscii (key, IdentityKey)) {
+    private static bool MatchesKeyChar (
+      string key, int index, char value) {
+      if (index >= key.Length) {
+        return false;
+      }
+
+      return char.ToUpperInvariant (value)
+        == char.ToUpperInvariant (key[index]);
+    }
+
+    private static uint FilterKeyCandidates (
+      uint candidates, int index, char value) {
+      uint result = 0;
+
+      if ((candidates & IdentityBit) != 0
+        && MatchesKeyChar (IdentityKey, index, value)) {
+        result |= IdentityBit;
+      }
+
+      if ((candidates & CreatedBit) != 0
+        && MatchesKeyChar (CreatedKey, index, value)) {
+        result |= CreatedBit;
+      }
+
+      if ((candidates & AppendBit) != 0
+        && MatchesKeyChar (AppendKey, index, value)) {
+        result |= AppendBit;
+      }
+
+      if ((candidates & ArchivedBit) != 0
+        && MatchesKeyChar (ArchivedKey, index, value)) {
+        result |= ArchivedBit;
+      }
+
+      return result;
+    }
+
+    private static FieldKind GetFieldKind (uint candidates, int length) {
+      if (length == IdentityKey.Length
+        && (candidates & IdentityBit) != 0) {
         return FieldKind.Identity;
       }
 
-      if (EqualsAscii (key, CreatedKey)) {
+      if (length == CreatedKey.Length
+        && (candidates & CreatedBit) != 0) {
         return FieldKind.Created;
       }
 
-      if (EqualsAscii (key, AppendKey)) {
+      if (length == AppendKey.Length
+        && (candidates & AppendBit) != 0) {
         return FieldKind.Append;
       }
 
-      if (EqualsAscii (key, ArchivedKey)) {
+      if (length == ArchivedKey.Length
+        && (candidates & ArchivedBit) != 0) {
         return FieldKind.Archived;
       }
 
       return FieldKind.None;
     }
 
-    private static bool EqualsAscii (
-      StringBuilder builder, string text) {
-      if (builder.Length != text.Length) {
+    private static uint KindBit (FieldKind kind) => kind switch {
+      FieldKind.Identity => IdentityBit,
+      FieldKind.Created => CreatedBit,
+      FieldKind.Append => AppendBit,
+      FieldKind.Archived => ArchivedBit,
+      FieldKind.None => 0,
+      _ => throw new InvalidOperationException ("Unknown field kind."),
+    };
+
+    private static bool IsTimestampChar (
+      ReadOnlySpan<char> prefix, char value) {
+      int index = prefix.Length;
+
+      return index switch {
+        0 or 1 or 2 or 3 => char.IsAsciiDigit (value),
+        4 or 7 => value is '-',
+        5 => value is '0' or '1',
+        6 => char.IsAsciiDigit (value)
+          && (((prefix[5] - '0') * 10) + (value - '0')) is >= 1 and <= 12,
+        8 => value is >= '0' and <= '3',
+        9 => char.IsAsciiDigit (value)
+          && (((prefix[8] - '0') * 10) + (value - '0')) is >= 1 and <= 31,
+        10 => value is 'T',
+        11 => value is >= '0' and <= '2',
+        12 => char.IsAsciiDigit (value)
+          && (((prefix[11] - '0') * 10) + (value - '0')) <= 23,
+        13 or 16 => value is ':',
+        14 or 17 => value is >= '0' and <= '5',
+        15 or 18 => char.IsAsciiDigit (value),
+        19 => value is 'Z',
+        _ => false,
+      };
+    }
+
+    private static bool MatchesText (
+      ReadOnlySpan<char> text, string candidate) {
+      if (text.Length != candidate.Length) {
         return false;
       }
 
       for (int index = 0; index < text.Length; index++) {
-        if (char.ToUpperInvariant (builder[index])
-          != char.ToUpperInvariant (text[index])) {
+        if (char.ToUpperInvariant (text[index])
+          != char.ToUpperInvariant (candidate[index])) {
           return false;
         }
       }
 
       return true;
+    }
+
+    private static bool IsAppendPrefix (
+      ReadOnlySpan<char> text, string candidate) {
+      if (text.Length > candidate.Length) {
+        return false;
+      }
+
+      for (int index = 0; index < text.Length; index++) {
+        if (char.ToUpperInvariant (text[index])
+          != char.ToUpperInvariant (candidate[index])) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    private static bool IsAppendTextPrefix (ReadOnlySpan<char> text)
+      => IsAppendPrefix (text, AppendNoneText)
+        || IsAppendPrefix (text, AppendDividerText)
+        || IsAppendPrefix (text, AppendTimestampText);
+
+    private static bool TryMapAppend (
+      ReadOnlySpan<char> text, out SliceAppend append) {
+      if (MatchesText (text, AppendNoneText)) {
+        append = SliceAppend.None;
+        return true;
+      }
+
+      if (MatchesText (text, AppendDividerText)) {
+        append = SliceAppend.Divider;
+        return true;
+      }
+
+      if (MatchesText (text, AppendTimestampText)) {
+        append = SliceAppend.Timestamp;
+        return true;
+      }
+
+      append = default;
+      return false;
     }
 
     private void ProcessByte (byte value, int position) {
@@ -439,6 +562,7 @@ public static class SliceFrontMatter {
       if (this._state is ParserState.AfterFence) {
         if (value is (byte)'\n') {
           this.BodyStart = position;
+          this.ContentEnd = this._lineStart;
           this._state = ParserState.Done;
           this._status = ParserStatus.Closed;
           return;
@@ -467,10 +591,14 @@ public static class SliceFrontMatter {
         this._state = ParserState.Key;
 
         for (int index = 0; index < this._linePrefixCount; index++) {
-          this.ProcessAsciiKey ((byte)'-');
+          this.ProcessKeyAsciiByte ((byte)'-');
         }
 
         this._linePrefixCount = 0;
+
+        if (this._status is not ParserStatus.NeedMore) {
+          return;
+        }
       }
 
       this.ProcessUtf8OrAscii (value, position);
@@ -527,9 +655,9 @@ public static class SliceFrontMatter {
         }
 
         if (this._state is ParserState.Key) {
-          this.ProcessAsciiKey (value);
+          this.ProcessKeyAsciiByte (value);
         } else if (this._state is ParserState.Value) {
-          this.ProcessAsciiValue (value, position);
+          this.ProcessValueAsciiByte (value, position);
         } else {
           this.Fail (ReadSliceError.FrontMatterMalformed);
         }
@@ -627,37 +755,46 @@ public static class SliceFrontMatter {
 
     private void ProcessKeyCodepoint (int codepoint) {
       if (this._pendingColon) {
-        this.AppendKeyColon ();
+        if (!this.CommitPendingColon ()) {
+          return;
+        }
+
         this._pendingColon = false;
       }
 
       if (codepoint <= 0xFFFF) {
-        this.AppendKeyChar ((char)codepoint);
+        _ = this.AppendKeyChar ((char)codepoint);
         return;
       }
 
       int value = codepoint - 0x10000;
 
-      this.AppendKeyChar ((char)(0xD800 + (value >> 10)));
-      this.AppendKeyChar ((char)(0xDC00 + (value & 0x3FF)));
+      if (!this.AppendKeyChar ((char)(0xD800 + (value >> 10)))) {
+        return;
+      }
+
+      _ = this.AppendKeyChar ((char)(0xDC00 + (value & 0x3FF)));
     }
 
-    private void ProcessAsciiKey (byte value) {
+    private void ProcessKeyAsciiByte (byte value) {
       if (this._pendingColon) {
         if (value is (byte)' ' or (byte)'\n') {
           this._pendingColon = false;
           this._keyPendingSpaces = 0;
 
-          if (!this.TryFinalizeKey ()) {
+          if (!this.FinalizeKey ()) {
             return;
           }
 
           this._state = ParserState.Value;
-          this.ProcessAsciiValue (value, this._position);
+          this.ProcessValueAsciiByte (value, this._position);
           return;
         }
 
-        this.AppendKeyColon ();
+        if (!this.CommitPendingColon ()) {
+          return;
+        }
+
         this._pendingColon = false;
       }
 
@@ -667,7 +804,7 @@ public static class SliceFrontMatter {
       }
 
       if (value is (byte)'\n') {
-        if (this._keyBuilder.Length is 0) {
+        if (this._keyLength is 0) {
           this.EndLine ();
           return;
         }
@@ -677,7 +814,7 @@ public static class SliceFrontMatter {
       }
 
       if (value is (byte)' ') {
-        if (this._keyBuilder.Length > 0) {
+        if (this._keyLength > 0) {
           this._keyPendingSpaces++;
         }
 
@@ -689,23 +826,14 @@ public static class SliceFrontMatter {
         return;
       }
 
-      this.AppendKeyChar ((char)value);
+      _ = this.AppendKeyChar ((char)value);
     }
 
-    private void ProcessAsciiValue (byte value, int position) {
+    private void ProcessValueAsciiByte (byte value, int position) {
       if (value is (byte)'\n') {
-        if (this._lineIsUnknown) {
-          this._unknownLines?.Add (
-            new UnknownFieldLine (
-              this._lineStart, position - this._lineStart
-            )
-          );
-        } else {
-          string text = this._valueBuilder.ToString ();
-
-          if (!this.ApplyStandardField (this._currentKind, text)) {
-            return;
-          }
+        if (this._currentKind is not FieldKind.None
+          && !this.FinishStandardField (position)) {
+          return;
         }
 
         this.EndLine ();
@@ -717,14 +845,14 @@ public static class SliceFrontMatter {
       }
 
       if (value is (byte)' ') {
-        if (this._valueBuilder.Length > 0) {
+        if (this._valueLength > 0) {
           this._valuePendingSpaces++;
         }
 
         return;
       }
 
-      this.AppendValueChar ((char)value);
+      _ = this.AppendValueChar ((char)value);
     }
 
     private void ProcessValueCodepoint (int codepoint) {
@@ -733,156 +861,281 @@ public static class SliceFrontMatter {
       }
 
       if (codepoint <= 0xFFFF) {
-        this.AppendValueChar ((char)codepoint);
+        _ = this.AppendValueChar ((char)codepoint);
         return;
       }
 
       int value = codepoint - 0x10000;
 
-      this.AppendValueChar ((char)(0xD800 + (value >> 10)));
-      this.AppendValueChar ((char)(0xDC00 + (value & 0x3FF)));
+      if (!this.AppendValueChar ((char)(0xD800 + (value >> 10)))) {
+        return;
+      }
+
+      _ = this.AppendValueChar ((char)(0xDC00 + (value & 0x3FF)));
     }
 
-    private void AppendKeyChar (char value) {
+    private bool AppendKeyChar (char value) {
       if (this._keyPendingSpaces > 0) {
-        this._keyBuilder.Append (' ', this._keyPendingSpaces);
+        int count = this._keyPendingSpaces;
+
         this._keyPendingSpaces = 0;
+
+        for (int index = 0; index < count; index++) {
+          if (!this.AppendKeyEffectiveChar (' ')) {
+            return false;
+          }
+        }
       }
 
-      this._keyBuilder.Append (value);
+      return this.AppendKeyEffectiveChar (value);
     }
 
-    private void AppendKeyColon () {
+    private bool CommitPendingColon () {
       if (this._keyPendingSpaces > 0) {
-        this._keyBuilder.Append (' ', this._keyPendingSpaces);
+        int count = this._keyPendingSpaces;
+
         this._keyPendingSpaces = 0;
+
+        for (int index = 0; index < count; index++) {
+          if (!this.AppendKeyEffectiveChar (' ')) {
+            return false;
+          }
+        }
       }
 
-      this._keyBuilder.Append (':');
+      return this.AppendKeyEffectiveChar (':');
     }
 
-    private void AppendValueChar (char value) {
-      if (this._valuePendingSpaces > 0) {
-        this._valueBuilder.Append (' ', this._valuePendingSpaces);
-        this._valuePendingSpaces = 0;
+    private bool AppendKeyEffectiveChar (char value) {
+      if (this._keyLength is 0
+        && value is not ('-' or '?' or ':')
+        && IsIndicator (value)) {
+        return this.FailMalformed ();
       }
 
-      this._valueBuilder.Append (value);
-    }
-
-    private bool TryFinalizeKey () {
-      if (!IsValidKey (this._keyBuilder)) {
-        this.Fail (ReadSliceError.FrontMatterMalformed);
-        return false;
+      if (this._keyLength is 1
+        && (this._keyFirst is '-' or '?' or ':')
+        && (value is ' ' || char.IsWhiteSpace (value)
+          || char.IsControl (value))) {
+        return this.FailMalformed ();
       }
 
-      FieldKind kind = GetFieldKind (this._keyBuilder);
-
-      if (kind is FieldKind.None) {
-        string key = this._keyBuilder.ToString ();
-
-        if (!this._unknownKeys.Add (key)) {
-          this.Fail (ReadSliceError.DuplicateField);
-          return false;
-        }
-
-        this._lineIsUnknown = true;
-        this._currentKind = FieldKind.None;
-      } else {
-        if (this.HasField (kind)) {
-          this.Fail (ReadSliceError.DuplicateField);
-          return false;
-        }
-
-        this._lineIsUnknown = false;
-        this._currentKind = kind;
+      if (char.IsControl (value)
+        || value is ',' or '[' or ']' or '{' or '}'
+        || (value is not ' ' && char.IsWhiteSpace (value))
+        || (value is '#' && this._keyLength > 0
+          && this._keyPrev is ' ')) {
+        return this.FailMalformed ();
       }
 
-      this._valueBuilder.Clear ();
-      this._valuePendingSpaces = 0;
-      this._keyPendingSpaces = 0;
+      this._keyCandidates = FilterKeyCandidates (
+        this._keyCandidates, this._keyLength, value
+      );
+      this._keyLength++;
+
+      if (this._keyLength is 1) {
+        this._keyFirst = value;
+      }
+
+      this._keyPrev = value;
+
       return true;
     }
 
-    private bool HasField (FieldKind kind) {
-      switch (kind) {
-        case FieldKind.None:
-          return false;
+    private bool AppendValueChar (char value) {
+      if (this._valuePendingSpaces > 0) {
+        int count = this._valuePendingSpaces;
+
+        this._valuePendingSpaces = 0;
+
+        for (int index = 0; index < count; index++) {
+          if (!this.AppendValueEffectiveChar (' ')) {
+            return false;
+          }
+        }
+      }
+
+      return this.AppendValueEffectiveChar (value);
+    }
+
+    private bool AppendValueEffectiveChar (char value) {
+      switch (this._currentKind) {
         case FieldKind.Identity:
-          return this._fields.HasIdentity;
+          return this.AppendIdentityChar (value);
         case FieldKind.Created:
-          return this._fields.HasCreated;
-        case FieldKind.Append:
-          return this._fields.HasAppend;
         case FieldKind.Archived:
-          return this._fields.HasArchived;
+          return this.AppendTimestampChar (value);
+        case FieldKind.Append:
+          return this.AppendAppendChar (value);
+        case FieldKind.None:
+          return true;
         default:
-          throw new InvalidOperationException ("Unknown field kind.");
+          this.Fail (ReadSliceError.FrontMatterMalformed);
+          return false;
       }
     }
 
-    private bool ApplyStandardField (FieldKind kind, string value) {
-      switch (kind) {
+    private bool AppendIdentityChar (char value) {
+      if (this._valueLength >= MaxIdentityLength) {
+        this.Fail (ReadSliceError.IdentityInvalid);
+        return false;
+      }
+
+      if (value is not ((>= 'a' and <= 'z') or '-' or '.')) {
+        this.Fail (ReadSliceError.IdentityInvalid);
+        return false;
+      }
+
+      if (value is '.' && this._valueLength > 0
+        && this._valueChars[this._valueLength - 1] is '.') {
+        this.Fail (ReadSliceError.IdentityInvalid);
+        return false;
+      }
+
+      this._valueChars[this._valueLength++] = value;
+      return true;
+    }
+
+    private bool AppendTimestampChar (char value) {
+      if (this._valueLength >= TimestampLength) {
+        this.Fail (ReadSliceError.TimestampInvalid);
+        return false;
+      }
+
+      ReadOnlySpan<char> prefix = this._valueChars[..this._valueLength];
+
+      if (!IsTimestampChar (prefix, value)) {
+        this.Fail (ReadSliceError.TimestampInvalid);
+        return false;
+      }
+
+      this._valueChars[this._valueLength++] = value;
+
+      if (this._valueLength is TimestampLength
+        && !Timestamp.TryParse (this._valueChars[..TimestampLength], out _)) {
+        this.Fail (ReadSliceError.TimestampInvalid);
+        return false;
+      }
+
+      return true;
+    }
+
+    private bool AppendAppendChar (char value) {
+      if (this._valueLength >= MaxAppendLength) {
+        this.Fail (ReadSliceError.AppendInvalid);
+        return false;
+      }
+
+      this._valueChars[this._valueLength] = value;
+      this._valueLength++;
+
+      if (!IsAppendTextPrefix (this._valueChars[..this._valueLength])) {
+        this.Fail (ReadSliceError.AppendInvalid);
+        return false;
+      }
+
+      return true;
+    }
+
+    private bool FinalizeKey () {
+      if (this._keyLength is 0) {
+        return this.FailMalformed ();
+      }
+
+      FieldKind kind = GetFieldKind (this._keyCandidates, this._keyLength);
+
+      if (kind is FieldKind.None) {
+        this._currentKind = FieldKind.None;
+        this._valueLength = 0;
+        this._valuePendingSpaces = 0;
+        return true;
+      }
+
+      uint bit = KindBit (kind);
+
+      if ((this._seenMask & bit) != 0) {
+        this.Fail (ReadSliceError.DuplicateField);
+        return false;
+      }
+
+      if ((kind is FieldKind.Append && (this._seenMask & ArchivedBit) != 0)
+        || (kind is FieldKind.Archived
+          && (this._seenMask & AppendBit) != 0)) {
+        this.Fail (ReadSliceError.ArchivedAppendPresent);
+        return false;
+      }
+
+      this._seenMask |= bit;
+      this._currentKind = kind;
+      this._valueLength = 0;
+      this._valuePendingSpaces = 0;
+      return true;
+    }
+
+    private bool FinishStandardField (int newlinePosition) {
+      SliceFrontMatterLineRange line = new (
+        this._lineStart, newlinePosition + 1
+      );
+
+      switch (this._currentKind) {
         case FieldKind.Identity:
-          if (value.Length is 0) {
+          if (this._valueLength is 0) {
             this.Fail (ReadSliceError.FrontMatterMissing);
             return false;
           }
 
-          if (!Repository.IsValidIdentity (value)) {
+          if (this._valueLength is 1 && this._valueChars[0] is '.') {
             this.Fail (ReadSliceError.IdentityInvalid);
             return false;
           }
 
-          this._fields.Identity = value;
-          this._fields.HasIdentity = true;
+          this._fields = this._fields with {
+            Identity = new string (this._valueChars[..this._valueLength]),
+          };
+          this._identityLine = line;
           return true;
         case FieldKind.Created:
-          if (value.Length is 0) {
+          if (this._valueLength is 0) {
             this.Fail (ReadSliceError.FrontMatterMissing);
             return false;
           }
 
-          if (!Timestamp.TryParse (value, out _)) {
+          if (this._valueLength is not TimestampLength) {
             this.Fail (ReadSliceError.TimestampInvalid);
             return false;
           }
 
-          this._fields.Created = value;
-          this._fields.HasCreated = true;
+          this._fields = this._fields with {
+            Created = new string (this._valueChars[..this._valueLength]),
+          };
+          this._createdLine = line;
           return true;
         case FieldKind.Append:
-          if (this._fields.HasArchived) {
-            this.Fail (ReadSliceError.ArchivedAppendPresent);
-            return false;
-          }
-
-          if (!SliceAppendText.TryParse (value, out SliceAppend append)) {
+          if (!TryMapAppend (
+            this._valueChars[..this._valueLength], out SliceAppend append
+          )) {
             this.Fail (ReadSliceError.AppendInvalid);
             return false;
           }
 
-          this._fields.Append = append;
-          this._fields.HasAppend = true;
+          this._fields = this._fields with { Append = append };
+          this._appendLine = line;
           return true;
         case FieldKind.Archived:
-          if (value.Length is 0) {
+          if (this._valueLength is 0) {
             this.Fail (ReadSliceError.ArchivedEmpty);
             return false;
           }
 
-          if (!Timestamp.TryParse (value, out _)) {
+          if (this._valueLength is not TimestampLength) {
             this.Fail (ReadSliceError.TimestampInvalid);
             return false;
           }
 
-          if (this._fields.HasAppend) {
-            this.Fail (ReadSliceError.ArchivedAppendPresent);
-            return false;
-          }
-
-          this._fields.Archived = value;
-          this._fields.HasArchived = true;
+          this._fields = this._fields with {
+            Archived = new string (this._valueChars[..this._valueLength]),
+          };
+          this._archivedLine = line;
           return true;
         case FieldKind.None:
           this.Fail (ReadSliceError.FrontMatterMalformed);
@@ -901,13 +1154,20 @@ public static class SliceFrontMatter {
     }
 
     private void ResetLine () {
-      this._keyBuilder.Clear ();
-      this._valueBuilder.Clear ();
+      this._keyLength = 0;
+      this._keyFirst = '\0';
+      this._keyPrev = '\0';
+      this._keyCandidates = StandardKeyMask;
       this._keyPendingSpaces = 0;
-      this._valuePendingSpaces = 0;
       this._pendingColon = false;
-      this._lineIsUnknown = false;
+      this._valueLength = 0;
+      this._valuePendingSpaces = 0;
       this._currentKind = FieldKind.None;
+    }
+
+    private bool FailMalformed () {
+      this.Fail (ReadSliceError.FrontMatterMalformed);
+      return false;
     }
 
     private void Fail (ReadSliceError error) {

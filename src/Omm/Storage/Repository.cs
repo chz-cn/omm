@@ -9,36 +9,33 @@ using System.Security;
 using System.Text;
 using System.Threading;
 
+using Microsoft.Win32.SafeHandles;
+
 using Omm.Configuration;
 using Omm.Format;
 using Omm.Paths;
 using Omm.Slices;
 
+using Dict = System.Collections.Frozen.FrozenDictionary<string, string>;
+
 namespace Omm.Storage;
 
-public readonly struct Repository {
+public readonly struct Repository (string root) {
   private const string SourceDirectoryName = "src";
   private const string IdentitiesDirectoryName = "identities";
   private const string MapFileName = "omm.map";
   private const int MaxRepositoryIdLength = 50;
+  private const int MaxIdentityLength = 64;
   private const int LockMaxRetries = 3;
   private const int LockBaseDelayMilliseconds = 10;
-  private const int CopyBufferSize = 8192;
+  private const int IoBufferSize = 64 * 1024;
+  private const int FrontMatterContentStart = 4;
   private const int MapBufferSize = 4096;
 
   private static readonly UTF8Encoding _utf8 = new (false);
   private static readonly UTF8Encoding _strictUtf8 = new (false, true);
-  private static readonly FrozenDictionary<string, string> _emptyMap
-    = new Dictionary<string, string> (StringComparer.OrdinalIgnoreCase)
-      .ToFrozenDictionary (StringComparer.OrdinalIgnoreCase);
 
-  private readonly string _root;
-
-  public Repository (string root) {
-    this._root = root;
-  }
-
-  public string Root => this._root;
+  public string Root { get; } = root;
 
   public bool IsOpened => this.Root.Length > 0;
 
@@ -319,20 +316,20 @@ public readonly struct Repository {
     return this.ArchiveCore (id);
   }
 
-  public (FrozenDictionary<string, string> Entries, ReadMapError Error)
+  public (Dict Entries, ReadMapError Error)
     ReadMap () {
     if (!this.IsOpened) {
-      return (_emptyMap, ReadMapError.RepositoryNotOpened);
+      return (null!, ReadMapError.RepositoryNotOpened);
     }
 
     var rootStatus = this.GetRootStatus ();
 
     if (rootStatus is RepositoryRootStatus.Missing) {
-      return (_emptyMap, ReadMapError.RepositoryNotFound);
+      return (null!, ReadMapError.RepositoryNotFound);
     }
 
     if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return (_emptyMap, ReadMapError.IoFailure);
+      return (null!, ReadMapError.IoFailure);
     }
 
     string mapPath = Path.Combine (this.Root, MapFileName);
@@ -345,28 +342,28 @@ public readonly struct Repository {
       return ParseMapStream (stream);
     }
     catch (FileNotFoundException) {
-      return (_emptyMap, ClassifyMissingMapPath (mapPath));
+      return (null!, ClassifyMissingMapPath (mapPath));
     }
     catch (DirectoryNotFoundException) {
-      return (_emptyMap, ClassifyMissingMapPath (mapPath));
+      return (null!, ClassifyMissingMapPath (mapPath));
     }
     catch (PathTooLongException) {
-      return (_emptyMap, ReadMapError.IoFailure);
+      return (null!, ReadMapError.IoFailure);
     }
     catch (IOException) {
-      return (_emptyMap, ReadMapError.IoFailure);
+      return (null!, ReadMapError.IoFailure);
     }
     catch (UnauthorizedAccessException) {
-      return (_emptyMap, ReadMapError.IoFailure);
+      return (null!, ReadMapError.IoFailure);
     }
     catch (ArgumentException) {
-      return (_emptyMap, ReadMapError.IoFailure);
+      return (null!, ReadMapError.IoFailure);
     }
     catch (NotSupportedException) {
-      return (_emptyMap, ReadMapError.IoFailure);
+      return (null!, ReadMapError.IoFailure);
     }
     catch (SecurityException) {
-      return (_emptyMap, ReadMapError.IoFailure);
+      return (null!, ReadMapError.IoFailure);
     }
   }
 
@@ -552,6 +549,7 @@ public readonly struct Repository {
       SliceMeta meta = new (
         id, identity, Timestamp.Now (), append, null
       );
+      byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
       var writeResult = this.WriteAtomicFile (
         path,
         false,
@@ -559,8 +557,8 @@ public readonly struct Repository {
         meta,
         "",
         ReadOnlySpan<byte>.Empty,
-        0,
-        null
+        default,
+        buffer
       );
 
       if (writeResult is AtomicWriteResult.AlreadyExists) {
@@ -638,7 +636,11 @@ public readonly struct Repository {
     }
 
     try {
-      var (fields, parseError) = SliceFrontMatter.ReadFile (path);
+      byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
+      SliceFrontMatterLayout layout =
+        SliceFrontMatter.ReadFileLayout (path, buffer);
+      SliceFrontMatterFields fields = layout.Fields;
+      ReadSliceError parseError = layout.Error;
 
       if (parseError is ReadSliceError.SliceNotFound) {
         return AppendSliceError.SliceNotFound;
@@ -675,8 +677,8 @@ public readonly struct Repository {
         meta,
         timestamp,
         content,
-        0,
-        null
+        default,
+        buffer
       );
 
       if (writeResult is AtomicWriteResult.IoFailure) {
@@ -722,8 +724,10 @@ public readonly struct Repository {
     }
 
     try {
-      var (fields, bodyStart, parseError, unknownLines) =
-        SliceFrontMatter.ReadFileLayout (path, true);
+      byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
+      SliceFrontMatterLayout layout =
+        SliceFrontMatter.ReadFileLayout (path, buffer);
+      ReadSliceError parseError = layout.Error;
 
       if (parseError is ReadSliceError.SliceNotFound) {
         return ArchiveSliceError.SliceNotFound;
@@ -734,7 +738,7 @@ public readonly struct Repository {
       }
 
       var validation = this.ValidateFrontMatter (
-        fields, id, out var meta
+        layout.Fields, id, out var meta
       );
 
       if (validation is not ReadSliceError.None) {
@@ -759,8 +763,8 @@ public readonly struct Repository {
         archivedMeta,
         "",
         ReadOnlySpan<byte>.Empty,
-        bodyStart,
-        unknownLines
+        layout,
+        buffer
       );
 
       if (writeResult is AtomicWriteResult.IoFailure) {
@@ -830,24 +834,23 @@ public readonly struct Repository {
     SliceFrontMatterFields fields, SliceId id, out SliceMeta meta) {
     meta = default;
 
-    if (!fields.HasIdentity || string.IsNullOrEmpty (fields.Identity)) {
+    if (string.IsNullOrEmpty (fields.Identity)) {
       return ReadSliceError.FrontMatterMissing;
     }
 
-    if (!fields.HasCreated || string.IsNullOrEmpty (fields.Created)) {
+    if (string.IsNullOrEmpty (fields.Created)) {
       return ReadSliceError.FrontMatterMissing;
     }
 
-    if (fields.HasArchived && fields.HasAppend) {
+    if (fields.Archived is not null && fields.Append is not null) {
       return ReadSliceError.ArchivedAppendPresent;
     }
 
-    if (fields.HasArchived
-      && string.IsNullOrEmpty (fields.Archived)) {
+    if (fields.Archived?.Length is 0) {
       return ReadSliceError.ArchivedEmpty;
     }
 
-    if (fields.HasAppend && !IsDefinedAppend (fields.Append)) {
+    if (fields.Append is SliceAppend append && !IsDefinedAppend (append)) {
       return ReadSliceError.AppendInvalid;
     }
 
@@ -874,50 +877,72 @@ public readonly struct Repository {
       id,
       fields.Identity,
       fields.Created,
-      fields.HasAppend ? fields.Append : null,
-      fields.HasArchived ? fields.Archived : null
+      fields.Append,
+      fields.Archived
     );
 
     return ReadSliceError.None;
   }
 
   private static void WriteAppendContent (
-    Stream stream,
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer,
     SliceAppend append,
     string timestamp,
     ReadOnlySpan<byte> content
   ) {
-    stream.Write ("\n\n"u8);
-    stream.Write (content);
+    WriteBytes (destination, ref position, buffer, "\n\n"u8);
+    WriteBytes (destination, ref position, buffer, content);
 
     switch (append) {
       case SliceAppend.None:
         break;
       case SliceAppend.Divider:
-        stream.Write ("\n\n---"u8);
+        WriteBytes (destination, ref position, buffer, "\n\n---"u8);
         break;
       case SliceAppend.Timestamp:
-        stream.Write ("\n\n> "u8);
-        WriteUtf8 (stream, timestamp);
-        stream.Write ("\n\n---"u8);
+        WriteBytes (destination, ref position, buffer, "\n\n> "u8);
+        WriteUtf8 (destination, ref position, buffer, timestamp);
+        WriteBytes (destination, ref position, buffer, "\n\n---"u8);
         break;
       default:
         throw new InvalidOperationException ("Unknown append mode.");
     }
   }
 
-  private static void WriteUtf8 (Stream stream, string text) {
+  private static void WriteBytes (
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer,
+    ReadOnlySpan<byte> data
+  ) {
+    while (!data.IsEmpty) {
+      int count = Math.Min (data.Length, buffer.Length);
+      data[..count].CopyTo (buffer);
+      RandomAccess.Write (destination, buffer[..count], position);
+      position += count;
+      data = data[count..];
+    }
+  }
+
+  private static void WriteUtf8 (
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer,
+    string text
+  ) {
     int count = _utf8.GetByteCount (text);
-    Span<byte> buffer = stackalloc byte[256];
 
     if (count <= buffer.Length) {
       int written = _utf8.GetBytes (text.AsSpan (), buffer);
-      stream.Write (buffer[..written]);
+      RandomAccess.Write (destination, buffer[..written], position);
+      position += written;
       return;
     }
 
     byte[] bytes = _utf8.GetBytes (text);
-    stream.Write (bytes, 0, bytes.Length);
+    WriteBytes (destination, ref position, buffer, bytes);
   }
 
   private static string CreateFileToken () {
@@ -928,66 +953,159 @@ public readonly struct Repository {
   }
 
   private static void CopyRange (
-    FileStream source,
-    Stream destination,
+    SafeFileHandle source,
+    long sourceLength,
+    SafeFileHandle destination,
+    ref long position,
     long start,
     long length,
     Span<byte> buffer
   ) {
-    if (start < 0 || length < 0 || start > source.Length - length) {
+    if (start < 0 || length < 0 || start > sourceLength - length) {
       throw new IOException ("Source file changed during copy.");
     }
 
-    source.Position = start;
+    long readPosition = start;
     long remaining = length;
 
     while (remaining > 0) {
       int wanted = (int)Math.Min (remaining, buffer.Length);
-      int read = source.Read (buffer[..wanted]);
+      int read = RandomAccess.Read (
+        source, buffer[..wanted], readPosition
+      );
 
       if (read is 0) {
         throw new IOException ("Unexpected end of source file.");
       }
 
-      destination.Write (buffer[..read]);
+      RandomAccess.Write (destination, buffer[..read], position);
+      readPosition += read;
+      position += read;
       remaining -= read;
     }
   }
 
   private static void CopyExistingFile (
-    string path, Stream destination, Span<byte> buffer) {
-    using FileStream source = new (
+    string path,
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer
+  ) {
+    using SafeFileHandle source = File.OpenHandle (
       path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
     );
+    long sourceLength = RandomAccess.GetLength (source);
 
-    CopyRange (source, destination, 0, source.Length, buffer);
+    CopyRange (
+      source, sourceLength, destination, ref position,
+      0, sourceLength, buffer
+    );
   }
 
   private static void WriteArchiveContent (
     string sourcePath,
-    Stream destination,
+    SafeFileHandle destination,
+    ref long position,
     SliceMeta meta,
-    int bodyStart,
-    List<UnknownFieldLine>? unknownLines,
+    SliceFrontMatterLayout layout,
     Span<byte> buffer
   ) {
-    SliceFrontMatter.WriteStandardFields (destination, meta);
-
-    using FileStream source = new (
-      sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+    SliceFrontMatter.WriteStandardFields (
+      destination, ref position, buffer, meta
     );
 
-    if (unknownLines is not null) {
-      foreach (UnknownFieldLine line in unknownLines) {
-        CopyRange (source, destination, line.Start, line.Length, buffer);
-        destination.WriteByte ((byte)'\n');
+    using SafeFileHandle source = File.OpenHandle (
+      sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+    );
+    long sourceLength = RandomAccess.GetLength (source);
+
+    CopyUncoveredFrontMatter (
+      source, sourceLength, destination, ref position, layout, buffer
+    );
+    SliceFrontMatter.WriteClosingFence (destination, ref position);
+    CopyRange (
+      source,
+      sourceLength,
+      destination,
+      ref position,
+      layout.BodyStart,
+      sourceLength - layout.BodyStart,
+      buffer
+    );
+  }
+
+  private static void CopyUncoveredFrontMatter (
+    SafeFileHandle source,
+    long sourceLength,
+    SafeFileHandle destination,
+    ref long position,
+    SliceFrontMatterLayout layout,
+    Span<byte> buffer
+  ) {
+    Span<int> starts = stackalloc int[4];
+    Span<int> ends = stackalloc int[4];
+    int count = 0;
+
+    AddLineRange (layout.IdentityLine, starts, ends, ref count);
+    AddLineRange (layout.CreatedLine, starts, ends, ref count);
+    AddLineRange (layout.AppendLine, starts, ends, ref count);
+    AddLineRange (layout.ArchivedLine, starts, ends, ref count);
+
+    for (int index = 1; index < count; index++) {
+      int start = starts[index];
+      int end = ends[index];
+      int target = index - 1;
+
+      while (target >= 0 && starts[target] > start) {
+        starts[target + 1] = starts[target];
+        ends[target + 1] = ends[target];
+        target--;
+      }
+
+      starts[target + 1] = start;
+      ends[target + 1] = end;
+    }
+
+    long cursor = FrontMatterContentStart;
+    long contentEnd = layout.ContentEnd;
+
+    for (int index = 0; index < count; index++) {
+      long start = starts[index];
+      long end = ends[index];
+
+      if (start > cursor) {
+        CopyRange (
+          source, sourceLength, destination, ref position,
+          cursor, start - cursor, buffer
+        );
+      }
+
+      if (end > cursor) {
+        cursor = end;
       }
     }
 
-    SliceFrontMatter.WriteClosingFence (destination);
-    CopyRange (
-      source, destination, bodyStart, source.Length - bodyStart, buffer
-    );
+    if (cursor < contentEnd) {
+      CopyRange (
+        source, sourceLength, destination, ref position,
+        cursor, contentEnd - cursor, buffer
+      );
+    }
+  }
+
+  private static void AddLineRange (
+    SliceFrontMatterLineRange line,
+    Span<int> starts,
+    Span<int> ends,
+    ref int count
+  ) {
+    if (line.IsEmpty) {
+      return;
+    }
+
+    starts[count] = line.Start;
+    ends[count] = line.End;
+    count++;
   }
 
   private static string BuildLink (string repositoryId, SliceId id) {
@@ -1005,6 +1123,7 @@ public readonly struct Repository {
 
   public static bool IsValidIdentity (string? identity) {
     if (string.IsNullOrEmpty (identity)
+      || identity.Length > MaxIdentityLength
       || string.Equals (identity, ".", StringComparison.OrdinalIgnoreCase)
       || identity.Contains ("..", StringComparison.OrdinalIgnoreCase)) {
       return false;
@@ -1039,10 +1158,19 @@ public readonly struct Repository {
   private static WriterLookupResult LookupWriter (
     string root, string identity) {
     string identities = Path.Combine (root, IdentitiesDirectoryName);
-    string[] directories;
 
     try {
-      directories = Directory.GetDirectories (identities);
+      foreach (string directory in Directory.EnumerateDirectories (
+        identities
+      )) {
+        string name = Path.GetFileName (directory);
+
+        if (string.Equals (
+          name, identity, StringComparison.OrdinalIgnoreCase
+        )) {
+          return WriterLookupResult.Defined;
+        }
+      }
     }
     catch (DirectoryNotFoundException) {
       return PathRules.ClassifyNotFound (identities)
@@ -1069,16 +1197,6 @@ public readonly struct Repository {
       return WriterLookupResult.IoFailure;
     }
 
-    foreach (string directory in directories) {
-      string name = Path.GetFileName (directory);
-
-      if (string.Equals (
-        name, identity, StringComparison.OrdinalIgnoreCase
-      )) {
-        return WriterLookupResult.Defined;
-      }
-    }
-
     return WriterLookupResult.NotDefined;
   }
 
@@ -1095,7 +1213,7 @@ public readonly struct Repository {
     );
   }
 
-  private static (FrozenDictionary<string, string> Entries, ReadMapError Error)
+  private static (Dict Entries, ReadMapError Error)
     ParseMapStream (FileStream stream) {
     Decoder decoder = _strictUtf8.GetDecoder ();
     Span<byte> bytes = stackalloc byte[MapBufferSize];
@@ -1114,7 +1232,7 @@ public readonly struct Repository {
         charCount = decoder.GetChars (bytes[..read], chars, false);
       }
       catch (DecoderFallbackException) {
-        return (_emptyMap, ReadMapError.MapMalformed);
+        return (null!, ReadMapError.MapMalformed);
       }
 
       for (int index = 0; index < charCount; index++) {
@@ -1124,19 +1242,19 @@ public readonly struct Repository {
           isFirstChar = false;
 
           if (value is '\uFEFF') {
-            return (_emptyMap, ReadMapError.MapMalformed);
+            return (null!, ReadMapError.MapMalformed);
           }
         }
 
         if (value is '\r') {
-          return (_emptyMap, ReadMapError.MapMalformed);
+          return (null!, ReadMapError.MapMalformed);
         }
 
         if (value is '\n') {
           ReadMapError lineError = AddMapLine (line, entries);
 
           if (lineError is not ReadMapError.None) {
-            return (_emptyMap, lineError);
+            return (null!, lineError);
           }
 
           line.Clear ();
@@ -1156,14 +1274,14 @@ public readonly struct Repository {
         char value = chars[index];
 
         if (value is '\r') {
-          return (_emptyMap, ReadMapError.MapMalformed);
+          return (null!, ReadMapError.MapMalformed);
         }
 
         if (value is '\n') {
           ReadMapError lineError = AddMapLine (line, entries);
 
           if (lineError is not ReadMapError.None) {
-            return (_emptyMap, lineError);
+            return (null!, lineError);
           }
 
           line.Clear ();
@@ -1174,14 +1292,14 @@ public readonly struct Repository {
       }
     }
     catch (DecoderFallbackException) {
-      return (_emptyMap, ReadMapError.MapMalformed);
+      return (null!, ReadMapError.MapMalformed);
     }
 
     if (line.Length > 0) {
       ReadMapError lineError = AddMapLine (line, entries);
 
       if (lineError is not ReadMapError.None) {
-        return (_emptyMap, lineError);
+        return (null!, lineError);
       }
     }
 
@@ -1421,8 +1539,8 @@ public readonly struct Repository {
     SliceMeta meta,
     string timestamp,
     ReadOnlySpan<byte> content,
-    int bodyStart,
-    List<UnknownFieldLine>? unknownLines
+    SliceFrontMatterLayout layout,
+    byte[] buffer
   ) {
     string? tempPath = null;
 
@@ -1436,34 +1554,50 @@ public readonly struct Repository {
 
       tempPath = temp;
 
-      using (FileStream stream = new (
+      using (SafeFileHandle destination = File.OpenHandle (
         temp, FileMode.CreateNew, FileAccess.Write, FileShare.None
       )) {
-        Span<byte> buffer = stackalloc byte[CopyBufferSize];
+        long position = 0;
 
         switch (kind) {
           case AtomicWriteKind.Create:
-            SliceFrontMatter.WriteStandardFields (stream, meta);
-            SliceFrontMatter.WriteClosingFence (stream);
+            SliceFrontMatter.WriteStandardFields (
+              destination, ref position, buffer, meta
+            );
+            SliceFrontMatter.WriteClosingFence (destination, ref position);
             break;
           case AtomicWriteKind.Append:
             if (meta.Append is not SliceAppend append) {
               throw new InvalidOperationException ("Append mode missing.");
             }
 
-            CopyExistingFile (targetPath, stream, buffer);
-            WriteAppendContent (stream, append, timestamp, content);
+            CopyExistingFile (
+              targetPath, destination, ref position, buffer
+            );
+            WriteAppendContent (
+              destination,
+              ref position,
+              buffer,
+              append,
+              timestamp,
+              content
+            );
             break;
           case AtomicWriteKind.Archive:
             WriteArchiveContent (
-              targetPath, stream, meta, bodyStart, unknownLines, buffer
+              targetPath,
+              destination,
+              ref position,
+              meta,
+              layout,
+              buffer
             );
             break;
           default:
             throw new InvalidOperationException ("Unknown write kind.");
         }
 
-        stream.Flush (true);
+        RandomAccess.FlushToDisk (destination);
       }
 
       try {
