@@ -10,7 +10,6 @@ using Microsoft.Win32.SafeHandles;
 
 using Omm.Paths;
 using Omm.Slices;
-using Omm.Storage;
 
 namespace Omm.Format;
 
@@ -24,15 +23,10 @@ public readonly record struct SliceFrontMatterFields {
   public string? Archived { get; init; }
 }
 
-public readonly record struct SliceFrontMatterLineRange {
-  public SliceFrontMatterLineRange (int start, int end) {
-    this.Start = start;
-    this.End = end;
-  }
+public readonly record struct SliceFrontMatterLineRange (int start, int end) {
+  public int Start { get; } = start;
 
-  public int Start { get; }
-
-  public int End { get; }
+  public int End { get; } = end;
 
   public bool IsEmpty => this.Start == this.End;
 }
@@ -94,23 +88,22 @@ public static class SliceFrontMatter {
 
   public static (
     SliceFrontMatterFields Fields, ReadSliceError Error
-  ) ReadFile (string path) {
-    SliceFrontMatterLayout layout = ReadFileLayout (path);
-
-    return layout.Error is ReadSliceError.None
-      ? (layout.Fields, ReadSliceError.None)
-      : (default, layout.Error);
-  }
+  ) ReadFile (string path)
+    => ReadFileLayout (path) switch {
+      { Fields: var fields, Error: ReadSliceError.None } => (fields, ReadSliceError.None),
+      { Error: var err } => (default, err)
+    };
 
   public static SliceFrontMatterLayout ReadFileLayout (string path)
     => ReadFileLayout (
-      path, GC.AllocateUninitializedArray<byte> (IoBufferSize)
+      path,
+      GC.AllocateUninitializedArray<byte> (IoBufferSize)
     );
 
   public static SliceFrontMatterLayout ReadFileLayout (
     string path, Span<byte> buffer) {
     try {
-      using SafeFileHandle handle = File.OpenHandle (
+      using var handle = File.OpenHandle (
         path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
       );
 
@@ -656,9 +649,11 @@ public static class SliceFrontMatter {
 
         if (this._state is ParserState.Key) {
           this.ProcessKeyAsciiByte (value);
-        } else if (this._state is ParserState.Value) {
+        }
+        else if (this._state is ParserState.Value) {
           this.ProcessValueAsciiByte (value, position);
-        } else {
+        }
+        else {
           this.Fail (ReadSliceError.FrontMatterMalformed);
         }
 
@@ -746,9 +741,11 @@ public static class SliceFrontMatter {
     private void EmitCodepoint (int codepoint) {
       if (this._state is ParserState.Key) {
         this.ProcessKeyCodepoint (codepoint);
-      } else if (this._state is ParserState.Value) {
+      }
+      else if (this._state is ParserState.Value) {
         this.ProcessValueCodepoint (codepoint);
-      } else {
+      }
+      else {
         this.Fail (ReadSliceError.FrontMatterMalformed);
       }
     }
@@ -1042,7 +1039,7 @@ public static class SliceFrontMatter {
         return this.FailMalformed ();
       }
 
-      FieldKind kind = GetFieldKind (this._keyCandidates, this._keyLength);
+      var kind = GetFieldKind (this._keyCandidates, this._keyLength);
 
       if (kind is FieldKind.None) {
         this._currentKind = FieldKind.None;
@@ -1112,7 +1109,7 @@ public static class SliceFrontMatter {
           return true;
         case FieldKind.Append:
           if (!TryMapAppend (
-            this._valueChars[..this._valueLength], out SliceAppend append
+            this._valueChars[..this._valueLength], out var append
           )) {
             this.Fail (ReadSliceError.AppendInvalid);
             return false;

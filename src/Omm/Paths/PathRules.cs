@@ -20,7 +20,7 @@ public enum PathEntryStatus {
 public static class PathRules {
   public static PathEntryStatus ProbeEntry (string path) {
     try {
-      FileAttributes attributes = File.GetAttributes (path);
+      var attributes = File.GetAttributes (path);
 
       return (attributes & FileAttributes.Directory) != 0
         ? PathEntryStatus.Directory
@@ -57,7 +57,7 @@ public static class PathRules {
 
   public static PathEntryStatus ProbeDirectory (
     string path, bool verifyAccess) {
-    PathEntryStatus status = ProbeEntry (path);
+    var status = ProbeEntry (path);
 
     if (status is not PathEntryStatus.Directory || !verifyAccess) {
       return status;
@@ -72,13 +72,13 @@ public static class PathRules {
 
       while (!string.IsNullOrEmpty (directory)) {
         try {
-          FileAttributes attributes = File.GetAttributes (directory);
+          var attributes = File.GetAttributes (directory);
 
           if ((attributes & FileAttributes.Directory) == 0) {
             return PathEntryStatus.InvalidComponent;
           }
 
-          PathEntryStatus access = VerifyDirectoryAccess (directory);
+          var access = VerifyDirectoryAccess (directory);
 
           return access is PathEntryStatus.Directory or PathEntryStatus.Missing
             ? PathEntryStatus.Missing
@@ -141,7 +141,7 @@ public static class PathRules {
 
   private static PathEntryStatus VerifyDirectoryAccess (string path) {
     try {
-      using IEnumerator<string> entries =
+      using var entries =
         Directory.EnumerateFileSystemEntries (path).GetEnumerator ();
 
       _ = entries.MoveNext ();
@@ -232,7 +232,7 @@ public static class PathRules {
         continue;
       }
 
-      ReadOnlySpan<char> component = path.AsSpan (
+      var component = path.AsSpan (
         start, index - start
       );
 
@@ -241,7 +241,8 @@ public static class PathRules {
           if (component.Length > 255) {
             return true;
           }
-        } else if (Encoding.UTF8.GetByteCount (component) > 255) {
+        }
+        else if (Encoding.UTF8.GetByteCount (component) > 255) {
           return true;
         }
       }

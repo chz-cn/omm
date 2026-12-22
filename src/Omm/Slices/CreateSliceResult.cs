@@ -4,14 +4,10 @@
 namespace Omm.Slices;
 
 public readonly struct CreateSliceResult {
-  public CreateSliceResult (
-    SliceMeta meta,
-    string? path,
-    CreateSliceError error
-  ) {
+  public CreateSliceResult (SliceMeta meta, string? path) {
     this.Meta = meta;
     this.Path = path;
-    this.Error = error;
+    this.Error = CreateSliceError.None;
   }
 
   public CreateSliceResult (CreateSliceError error) {

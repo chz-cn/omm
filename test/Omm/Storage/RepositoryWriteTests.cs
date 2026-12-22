@@ -9,9 +9,9 @@ using Omm.Slices;
 
 using Xunit;
 
-namespace Test;
+namespace Test.Storage;
 
-public sealed class SliceWriteTests {
+public sealed class RepositoryWriteTests {
   private const string FixedUuid
     = "550e8400-e29b-41d4-a716-446655440000";
   private const string ValidCreated = "2026-12-07T05:43:14Z";
@@ -26,7 +26,7 @@ public sealed class SliceWriteTests {
     byte[] content = [0xFF, (byte)' ', (byte)'A', (byte)'\n', (byte)' '];
     byte[] secondContent = [0x00, (byte)' ', 0xFE, (byte)'B'];
 
-    foreach (SliceAppend append in new[] {
+    foreach (var append in new[] {
       SliceAppend.None,
       SliceAppend.Divider,
       SliceAppend.Timestamp,
@@ -64,7 +64,7 @@ public sealed class SliceWriteTests {
     var exclusive = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, exclusive.Error);
-    SliceId exclusiveId = exclusive.Meta.Id;
+    var exclusiveId = exclusive.Meta.Id;
     byte[] beforeExclusive = context.ReadSliceBytes (exclusiveId);
 
     Assert.Equal (
@@ -170,7 +170,7 @@ public sealed class SliceWriteTests {
       [0xFF, 0x00],
       Encoding.UTF8.GetBytes ("raw  \n---")
     );
-    SliceId id = context.SeedSlice (
+    var id = context.SeedSlice (
       repository,
       "alice",
       Concat (Encoding.UTF8.GetBytes (header), body)
@@ -235,7 +235,7 @@ public sealed class SliceWriteTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string header = "---\nidentity: alice\ncreated: "
       + created.Meta.Created + "\n---";
     byte[] body = Concat (
@@ -273,7 +273,7 @@ public sealed class SliceWriteTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     byte[] malformed = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated
         + "\nappend: shared\n---\nbody"
@@ -321,7 +321,7 @@ public sealed class SliceWriteTests {
     var appended = repository.CreateSlice ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, appended.Error);
-    SliceId id = appended.Meta.Id;
+    var id = appended.Meta.Id;
     Assert.Equal (
       AppendSliceError.None,
       repository.Append (id, "alice", [0x41])
@@ -392,7 +392,7 @@ public sealed class SliceWriteTests {
     var created = repository.CreateSlice ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string path = context.GetSlicePath (id);
     string header = "---\nidentity: alice\ncreated: " + ValidCreated
       + "\nappend: None\nunknown: " + new string ('x', 1024 * 1024)
@@ -491,7 +491,7 @@ public sealed class SliceWriteTests {
       [0x0A, 0xFF, 0x00],
       Encoding.UTF8.GetBytes ("body\n")
     );
-    SliceId id = context.SeedSlice (
+    var id = context.SeedSlice (
       repository, "alice", Concat (Encoding.UTF8.GetBytes (header), body)
     );
 

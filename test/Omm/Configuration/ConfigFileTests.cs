@@ -11,9 +11,10 @@ using Omm.Slices;
 
 using Xunit;
 
-namespace Test;
+namespace Test.Configuration;
 
-public sealed class OmmConfigurationTests {
+[Collection ("Environment")]
+public sealed class ConfigFileTests {
   [Fact]
   public void GetConfigPath_PrefersEnvironmentVariableAndFallsBack () {
     string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");

@@ -33,7 +33,7 @@ public readonly struct Repository (string root) {
   private const int MapBufferSize = 4096;
 
   private static readonly UTF8Encoding _utf8 = new (false);
-  private static readonly UTF8Encoding _strictUtf8 = new (false, true);
+  private static readonly UTF8Encoding _strict_utf8 = new (false, true);
 
   public string Root { get; } = root;
 
@@ -401,32 +401,6 @@ public readonly struct Repository (string root) {
   }
 
   public static (string Link, GenerateLinkError Error) GenerateLink (
-    string? repositoryId, ReadOnlySpan<byte> uuid) {
-    if (repositoryId is null || !IsValidRepositoryId (repositoryId)) {
-      return ("", GenerateLinkError.RepositoryIdInvalid);
-    }
-
-    if (!SliceId.TryParse (uuid, out var id)) {
-      return ("", GenerateLinkError.InvalidUuid);
-    }
-
-    return (BuildLink (repositoryId, id), GenerateLinkError.None);
-  }
-
-  public static (string Link, GenerateLinkError Error) GenerateLink (
-    string? repositoryId, string? uuid) {
-    if (repositoryId is null || !IsValidRepositoryId (repositoryId)) {
-      return ("", GenerateLinkError.RepositoryIdInvalid);
-    }
-
-    if (!SliceId.TryParse (uuid, out var id)) {
-      return ("", GenerateLinkError.InvalidUuid);
-    }
-
-    return (BuildLink (repositoryId, id), GenerateLinkError.None);
-  }
-
-  public static (string Link, GenerateLinkError Error) GenerateLink (
     string? repositoryId, SliceId id) {
     if (repositoryId is null || !IsValidRepositoryId (repositoryId)) {
       return ("", GenerateLinkError.RepositoryIdInvalid);
@@ -571,7 +545,7 @@ public readonly struct Repository (string root) {
 
       string? exposedPath = append is null ? path : null;
 
-      return new CreateSliceResult (meta, exposedPath, CreateSliceError.None);
+      return new CreateSliceResult (meta, exposedPath);
     }
     finally {
       ReleaseLock (lockPath);
@@ -637,10 +611,10 @@ public readonly struct Repository (string root) {
 
     try {
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
-      SliceFrontMatterLayout layout =
+      var layout =
         SliceFrontMatter.ReadFileLayout (path, buffer);
-      SliceFrontMatterFields fields = layout.Fields;
-      ReadSliceError parseError = layout.Error;
+      var fields = layout.Fields;
+      var parseError = layout.Error;
 
       if (parseError is ReadSliceError.SliceNotFound) {
         return AppendSliceError.SliceNotFound;
@@ -725,9 +699,9 @@ public readonly struct Repository (string root) {
 
     try {
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
-      SliceFrontMatterLayout layout =
+      var layout =
         SliceFrontMatter.ReadFileLayout (path, buffer);
-      ReadSliceError parseError = layout.Error;
+      var parseError = layout.Error;
 
       if (parseError is ReadSliceError.SliceNotFound) {
         return ArchiveSliceError.SliceNotFound;
@@ -991,7 +965,7 @@ public readonly struct Repository (string root) {
     ref long position,
     Span<byte> buffer
   ) {
-    using SafeFileHandle source = File.OpenHandle (
+    using var source = File.OpenHandle (
       path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
     );
     long sourceLength = RandomAccess.GetLength (source);
@@ -1014,7 +988,7 @@ public readonly struct Repository (string root) {
       destination, ref position, buffer, meta
     );
 
-    using SafeFileHandle source = File.OpenHandle (
+    using var source = File.OpenHandle (
       sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
     );
     long sourceLength = RandomAccess.GetLength (source);
@@ -1215,7 +1189,7 @@ public readonly struct Repository (string root) {
 
   private static (Dict Entries, ReadMapError Error)
     ParseMapStream (FileStream stream) {
-    Decoder decoder = _strictUtf8.GetDecoder ();
+    var decoder = _strict_utf8.GetDecoder ();
     Span<byte> bytes = stackalloc byte[MapBufferSize];
     Span<char> chars = stackalloc char[MapBufferSize];
     StringBuilder line = new ();
@@ -1251,7 +1225,7 @@ public readonly struct Repository (string root) {
         }
 
         if (value is '\n') {
-          ReadMapError lineError = AddMapLine (line, entries);
+          var lineError = AddMapLine (line, entries);
 
           if (lineError is not ReadMapError.None) {
             return (null!, lineError);
@@ -1278,7 +1252,7 @@ public readonly struct Repository (string root) {
         }
 
         if (value is '\n') {
-          ReadMapError lineError = AddMapLine (line, entries);
+          var lineError = AddMapLine (line, entries);
 
           if (lineError is not ReadMapError.None) {
             return (null!, lineError);
@@ -1296,7 +1270,7 @@ public readonly struct Repository (string root) {
     }
 
     if (line.Length > 0) {
-      ReadMapError lineError = AddMapLine (line, entries);
+      var lineError = AddMapLine (line, entries);
 
       if (lineError is not ReadMapError.None) {
         return (null!, lineError);
@@ -1554,7 +1528,7 @@ public readonly struct Repository (string root) {
 
       tempPath = temp;
 
-      using (SafeFileHandle destination = File.OpenHandle (
+      using (var destination = File.OpenHandle (
         temp, FileMode.CreateNew, FileAccess.Write, FileShare.None
       )) {
         long position = 0;

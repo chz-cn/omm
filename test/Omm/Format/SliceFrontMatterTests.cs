@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
@@ -11,7 +10,7 @@ using Omm.Slices;
 
 using Xunit;
 
-namespace Test;
+namespace Test.Format;
 
 public sealed class SliceFrontMatterTests {
   private const string ValidCreated = "2026-12-07T05:43:14Z";
@@ -26,13 +25,13 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
 
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     context.WriteSliceBytes (id, []);
 
     var (meta, error) = repository.ReadSlice (id);
 
     Assert.Equal (ReadSliceError.FrontMatterMissing, error);
-    Assert.Equal (default (SliceMeta), meta);
+    Assert.Equal (default, meta);
   }
 
   [Fact]
@@ -45,7 +44,7 @@ public sealed class SliceFrontMatterTests {
     string unicodeAcrossPages = new ('中', 2000);
     string standardKeySplit = BuildPadPrefixTo (4094)
       + "identity: alice\ncreated: " + ValidCreated + "\n---";
-    string[] texts = [
+    ReadOnlySpan<string> texts = [
       "---\nidentity: alice\ncreated: " + ValidCreated
         + "\nunknown: " + valueAcrossPages + "\n---",
       "---\nidentity: alice\ncreated: " + ValidCreated
@@ -58,7 +57,7 @@ public sealed class SliceFrontMatterTests {
     ];
 
     foreach (string text in texts) {
-      SliceId id = context.SeedSlice (
+      var id = context.SeedSlice (
         repository, "alice", Encoding.UTF8.GetBytes (text)
       );
 
@@ -80,7 +79,7 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (4096, atEof.Length);
 
-    SliceId id = context.SeedSlice (repository, "alice", atEof);
+    var id = context.SeedSlice (repository, "alice", atEof);
 
     var atEofRead = repository.ReadSlice (id);
 
@@ -101,7 +100,7 @@ public sealed class SliceFrontMatterTests {
     var withNonLfRead = repository.ReadSlice (id);
 
     Assert.Equal (ReadSliceError.FrontMatterMalformed, withNonLfRead.Error);
-    Assert.Equal (default (SliceMeta), withNonLfRead.Meta);
+    Assert.Equal (default, withNonLfRead.Meta);
     Assert.Equal (withNonLf, context.ReadSliceBytes (id));
   }
 
@@ -114,7 +113,7 @@ public sealed class SliceFrontMatterTests {
     var bodyCreated = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, bodyCreated.Error);
-    SliceId bodyId = bodyCreated.Meta.Id;
+    var bodyId = bodyCreated.Meta.Id;
     byte[] header = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---\n"
     );
@@ -154,7 +153,7 @@ public sealed class SliceFrontMatterTests {
     var unknownCreated = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, unknownCreated.Error);
-    SliceId unknownId = unknownCreated.Meta.Id;
+    var unknownId = unknownCreated.Meta.Id;
     string unknownPath = context.GetSlicePath (unknownId);
     byte[] unknownHeader = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\nunknown: "
@@ -203,7 +202,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     Assert.Equal (
       ReadSliceError.None, repository.ReadSlice (id).Error
     );
@@ -285,7 +284,7 @@ public sealed class SliceFrontMatterTests {
     ];
     string header = "---\nidentity: alice\ncreated: " + ValidCreated
       + "\n" + string.Join ("\n", unknownLines) + "\n---";
-    SliceId id = context.SeedSlice (
+    var id = context.SeedSlice (
       repository, "alice", Encoding.UTF8.GetBytes (header)
     );
 
@@ -326,7 +325,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string[] invalidLines = [
       "- bad: value",
       "? bad: value",
@@ -371,7 +370,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string[] invalidTimestamps = [
       "2026-02-30T00:00:00Z",
       "2025-02-29T00:00:00Z",
@@ -416,7 +415,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string[] validTexts = [
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---",
       "---\nidentity : alice\ncreated: " + ValidCreated + "\n---",
@@ -480,7 +479,7 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (CreateSliceError.IdentityInvalid, created65.Error);
 
-    SliceId id = created64.Meta.Id;
+    var id = created64.Meta.Id;
     string header64 = "---\nidentity: " + identity64 + "\ncreated: "
       + ValidCreated + "\n---";
     context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (header64));
@@ -527,10 +526,10 @@ public sealed class SliceFrontMatterTests {
     );
 
     Assert.DoesNotContain (
-      "append:", exclusiveText, StringComparison.Ordinal
+      "append:", exclusiveText, StringComparison.OrdinalIgnoreCase
     );
     Assert.Contains (
-      "append: None\n", appendText, StringComparison.Ordinal
+      "append: None\n", appendText, StringComparison.OrdinalIgnoreCase
     );
   }
 
@@ -542,7 +541,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string key = new ('k', 70 * 1024);
     byte[] bytes = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated
@@ -574,7 +573,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string longValue = new ('a', 70 * 1024);
     (string Text, ReadSliceError Error)[] cases = [
       (
@@ -624,7 +623,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     byte[] header = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---\n"
     );
@@ -674,7 +673,7 @@ public sealed class SliceFrontMatterTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string[] texts = [
       "---\nidentity: alice\ncreated: " + ValidCreated
         + "\narchived: 2026-12-08T05:43:14Z\nappend: None\n---",
@@ -702,7 +701,7 @@ public sealed class SliceFrontMatterTests {
 
     File.WriteAllBytes (path, bytes);
 
-    SliceFrontMatterLayout layout = SliceFrontMatter.ReadFileLayout (path);
+    var layout = SliceFrontMatter.ReadFileLayout (path);
     var (fields, bodyStart, contentEnd, error) = layout;
 
     Assert.Equal (ReadSliceError.None, error);
@@ -711,9 +710,9 @@ public sealed class SliceFrontMatterTests {
     Assert.False (fields.Append.HasValue);
     Assert.Null (fields.Archived);
 
-    int identityStart = text.IndexOf ("identity:", StringComparison.Ordinal);
-    int createdStart = text.IndexOf ("created:", StringComparison.Ordinal);
-    int closingStart = text.IndexOf ("\n---", StringComparison.Ordinal) + 1;
+    int identityStart = text.IndexOf ("identity:", StringComparison.OrdinalIgnoreCase);
+    int createdStart = text.IndexOf ("created:", StringComparison.OrdinalIgnoreCase);
+    int closingStart = text.IndexOf ("\n---", StringComparison.OrdinalIgnoreCase) + 1;
 
     Assert.Equal (identityStart, layout.IdentityLine.Start);
     Assert.Equal (

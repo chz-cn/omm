@@ -11,16 +11,16 @@ using Omm.Storage;
 
 using Xunit;
 
-namespace Test;
+namespace Test.Storage;
 
-public sealed class OmmRepositoryTests {
+public sealed class RepositoryTests {
   private const string FixedUuid
     = "550e8400-e29b-41d4-a716-446655440000";
   private const string ValidCreated = "2026-12-07T05:43:14Z";
 
   private static SliceId FixedId {
     get {
-      Assert.True (SliceId.TryParse (FixedUuid, out SliceId id));
+      Assert.True (SliceId.TryParse (FixedUuid, out var id));
       return id;
     }
   }
@@ -44,7 +44,7 @@ public sealed class OmmRepositoryTests {
     SliceMeta archivedVariant = new (
       id, "ALICE", ValidCreated, null, "2026-12-07t05:43:14z"
     );
-    CreateSliceResult result = new (meta, null, CreateSliceError.None);
+    CreateSliceResult result = new (meta, null);
     CreateSliceResult errorResult = new (CreateSliceError.IoFailure);
 
     Assert.Equal (meta, same);
@@ -64,7 +64,7 @@ public sealed class OmmRepositoryTests {
         Timestamp.Format (new DateTime (
           2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
         )),
-        out DateTime timestamp
+        out var timestamp
       )
     );
     Assert.Equal (2026, timestamp.Year);
@@ -75,7 +75,7 @@ public sealed class OmmRepositoryTests {
   }
 
   private static SliceAppend ParseAppend (string text) {
-    Assert.True (SliceAppendText.TryParse (text, out SliceAppend append));
+    Assert.True (SliceAppendText.TryParse (text, out var append));
 
     return append;
   }
@@ -126,7 +126,7 @@ public sealed class OmmRepositoryTests {
     var repository = context.Open ();
 
     var result = repository.CreateSliceExclusive ("alice");
-    SliceId id = result.Meta.Id;
+    var id = result.Meta.Id;
 
     Assert.Equal (CreateSliceError.None, result.Error);
     Assert.Equal (context.GetSlicePath (id), result.Path);
@@ -163,7 +163,7 @@ public sealed class OmmRepositoryTests {
     context.AddIdentity ("alice");
     var repository = context.Open ();
 
-    foreach (SliceAppend append in new[] {
+    foreach (var append in new[] {
       SliceAppend.None,
       SliceAppend.Divider,
       SliceAppend.Timestamp,
@@ -280,7 +280,7 @@ public sealed class OmmRepositoryTests {
     byte[] bytes = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---"
     );
-    SliceId id = context.SeedSlice (repository, "alice", bytes);
+    var id = context.SeedSlice (repository, "alice", bytes);
 
     Assert.Equal (
       ReadSliceError.InvalidUuid,
@@ -328,7 +328,7 @@ public sealed class OmmRepositoryTests {
       + "created: " + ValidCreated + "\n"
       + "unknown.two: value:with:colon\n"
       + "---";
-    SliceId id = context.SeedSlice (
+    var id = context.SeedSlice (
       repository, "alice", Encoding.UTF8.GetBytes (text)
     );
 
@@ -361,7 +361,7 @@ public sealed class OmmRepositoryTests {
       buffer.Write (chunk, 0, chunk.Length);
     }
 
-    SliceId id = context.SeedSlice (
+    var id = context.SeedSlice (
       repository, "alice", buffer.ToArray ()
     );
 
@@ -378,7 +378,7 @@ public sealed class OmmRepositoryTests {
     var repository = context.Open ();
     string text = "---\nidentity: alice\ncreated: " + ValidCreated
       + "\nunknown: " + new string ('x', 10000) + "\n---";
-    SliceId id = context.SeedSlice (
+    var id = context.SeedSlice (
       repository, "alice", Encoding.UTF8.GetBytes (text)
     );
 
@@ -396,7 +396,7 @@ public sealed class OmmRepositoryTests {
     byte[] header = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---"
     );
-    SliceId id = context.SeedSlice (repository, "alice", header);
+    var id = context.SeedSlice (repository, "alice", header);
 
     Assert.Equal (
       ReadSliceError.None,
@@ -420,7 +420,7 @@ public sealed class OmmRepositoryTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string[] missingCases = [
       "body only",
       " ---\nidentity: alice\ncreated: " + ValidCreated + "\n---",
@@ -463,7 +463,7 @@ public sealed class OmmRepositoryTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     byte[] invalidUtf8 = Concat (
       Encoding.UTF8.GetBytes (
         "---\nidentity: alice\ncreated: " + ValidCreated + "\nunknown: "
@@ -510,7 +510,7 @@ public sealed class OmmRepositoryTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string[] texts = [
       "---\nidentity: alice\nidentity: alice\ncreated: "
         + ValidCreated + "\n---",
@@ -554,7 +554,7 @@ public sealed class OmmRepositoryTests {
       "---\nIDENTITY: alice\nCreated: " + ValidCreated
         + "\naPpEnD: DIVIDER\n---"
     );
-    SliceId id = context.SeedSlice (repository, "alice", bytes);
+    var id = context.SeedSlice (repository, "alice", bytes);
 
     var (meta, error) = repository.ReadSlice (id);
 
@@ -583,7 +583,7 @@ public sealed class OmmRepositoryTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string[] missingRequired = [
       "---\ncreated: " + ValidCreated + "\n---",
       "---\nidentity: alice\n---",
@@ -623,7 +623,7 @@ public sealed class OmmRepositoryTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     (string Value, SliceAppend? Append)[] valid = [
       ("None", SliceAppend.None),
       ("none", SliceAppend.None),
@@ -702,7 +702,7 @@ public sealed class OmmRepositoryTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string header = "---\nidentity: alice\ncreated: " + ValidCreated
       + "\n---";
     context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (header));

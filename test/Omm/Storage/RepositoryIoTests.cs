@@ -9,7 +9,7 @@ using Omm.Storage;
 
 using Xunit;
 
-namespace Test;
+namespace Test.Storage;
 
 public sealed class RepositoryIoTests {
   [Fact]
@@ -35,7 +35,7 @@ public sealed class RepositoryIoTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string path = context.GetSlicePath (id);
     File.Delete (path);
     _ = Directory.CreateDirectory (path);
@@ -48,7 +48,7 @@ public sealed class RepositoryIoTests {
     var appended = repository.CreateSlice ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, appended.Error);
-    SliceId appendedId = appended.Meta.Id;
+    var appendedId = appended.Meta.Id;
     string appendedPath = context.GetSlicePath (appendedId);
     File.Delete (appendedPath);
     _ = Directory.CreateDirectory (appendedPath);
@@ -114,7 +114,7 @@ public sealed class RepositoryIoTests {
     var created = repository.CreateSliceExclusive ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string bucket = context.GetSliceDirectory (id);
     Directory.Delete (bucket, true);
     File.WriteAllText (bucket, "not-a-directory");
@@ -142,7 +142,7 @@ public sealed class RepositoryIoTests {
     var created = repository.CreateSlice ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     string bucket = context.GetSliceDirectory (id);
     Directory.Delete (bucket, true);
     File.WriteAllText (bucket, "not-a-directory");
@@ -167,7 +167,7 @@ public sealed class RepositoryIoTests {
     var created = repository.CreateSlice ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     byte[] original = context.ReadSliceBytes (id);
     string bucket = context.GetSliceDirectory (id);
     FilePermissionScope? scope =
@@ -203,7 +203,7 @@ public sealed class RepositoryIoTests {
     var created = repository.CreateSlice ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     File.Delete (context.GetSlicePath (id));
 
     Assert.Equal (
@@ -235,7 +235,7 @@ public sealed class RepositoryIoTests {
     var created = repository.CreateSlice ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
-    SliceId id = created.Meta.Id;
+    var id = created.Meta.Id;
     Assert.Equal (
       AppendSliceError.None,
       repository.Append (id, "alice", [0x41])

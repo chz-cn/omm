@@ -8,7 +8,7 @@ using Omm.Slices;
 
 using Xunit;
 
-namespace Test;
+namespace Test.Slices;
 
 public sealed class SliceIdTests {
   private const string ValidUuid
@@ -36,7 +36,7 @@ public sealed class SliceIdTests {
   [InlineData ("550e8400-e29b-41d4-b716-446655440000")]
   public void TryParse_AcceptsLowercaseUuidV4Variants (string text) {
     Assert.True (
-      SliceId.TryParse (Encoding.UTF8.GetBytes (text), out SliceId id)
+      SliceId.TryParse (Encoding.UTF8.GetBytes (text), out var id)
     );
     Assert.Equal (text, id.Format ());
     Assert.True (id.IsValid);
@@ -91,7 +91,7 @@ public sealed class SliceIdTests {
 
   [Fact]
   public void TryParse_StringOverloadUsesSameValidation () {
-    Assert.True (SliceId.TryParse (ValidUuid, out SliceId id));
+    Assert.True (SliceId.TryParse (ValidUuid, out var id));
     Assert.Equal (ValidUuid, id.Format ());
     Assert.False (SliceId.TryParse ((string?)null, out _));
     Assert.False (SliceId.TryParse (ValidUuid + "\n", out _));
@@ -104,9 +104,9 @@ public sealed class SliceIdTests {
       "repo", "src", ValidUuid[..2], ValidUuid[2..] + ".md"
     );
 
-    Assert.True (SliceId.TryFromPath (path, out SliceId id));
+    Assert.True (SliceId.TryFromPath (path, out var id));
     Assert.Equal (ValidUuid, id.Format ());
-    Assert.True (SliceId.TryParse (ValidUuid, out SliceId parsed));
+    Assert.True (SliceId.TryParse (ValidUuid, out var parsed));
     Assert.True (parsed.Equals (id));
   }
 

@@ -64,8 +64,8 @@ internal abstract class FilePermissionScope : IDisposable {
       this._path = path;
       this._rights = rights;
       DirectoryInfo directory = new (path);
-      DirectorySecurity security = directory.GetAccessControl ();
-      SecurityIdentifier? user = WindowsIdentity.GetCurrent ().User
+      var security = directory.GetAccessControl ();
+      var user = WindowsIdentity.GetCurrent ().User
         ?? throw new InvalidOperationException ("Current user has no SID.");
 
       this._user = user;
@@ -84,9 +84,9 @@ internal abstract class FilePermissionScope : IDisposable {
       }
 
       this._disposed = true;
-      DirectoryInfo directory = new (this._path);
-      DirectorySecurity security = directory.GetAccessControl ();
-      FileSystemAccessRule rule = new (
+      var directory = new DirectoryInfo (this._path);
+      var security = directory.GetAccessControl ();
+      var rule = new FileSystemAccessRule (
         this._user, this._rights, AccessControlType.Deny
       );
 

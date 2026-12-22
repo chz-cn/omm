@@ -1,0 +1,264 @@
+// Copyright (c) 2026 chz-cn
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.IO;
+using System.Text;
+
+using Omm.Slices;
+using Omm.Storage;
+
+using Xunit;
+
+namespace Test.Storage;
+
+file ref struct List {
+  private int _i;
+
+  public readonly List GetEnumerator () => this;
+
+  public bool MoveNext () => ++this._i < 14;
+
+  public readonly ReadOnlySpan<byte> Current => this._i switch {
+    1 => "\uFEFFp path\n"u8,
+    2 => "p path\r\n"u8,
+    3 => [0x70, 0x20, 0xFF, 0x0A], // "p " + 0xFF + "\n"
+    4 => "broken"u8,
+    5 => " p path\n"u8,
+    6 => "p \n"u8,
+    7 => "p  \n"u8,
+    8 => "p path \n"u8,
+    9 => "p path  \n"u8,
+    10 => "u 路径 空格 \n"u8,
+    11 => "   \n"u8,
+    12 => "p\tpath\n"u8,
+    13 => "p path\rq\n"u8,
+    _ => throw new InvalidOperationException (),
+  };
+}
+
+file ref struct InvalidList {
+  private int _i;
+
+  public readonly InvalidList GetEnumerator () => this;
+
+  public bool MoveNext () => ++this._i < 6;
+
+  public readonly ReadOnlySpan<byte> Current => this._i switch {
+    1 => "P path\n"u8,
+    2 => "p1 path\n"u8,
+    3 => "p/q path\n"u8,
+    4 => "p_q path\n"u8,
+    5 => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa path\n"u8,
+    _ => throw new InvalidOperationException (),
+  };
+}
+
+public static class RepositoryMapTests {
+  public const string FixedUuid = "550e8400-e29b-41d4-a716-446655440000";
+
+  public static SliceId FixedId {
+    get {
+      Assert.True (SliceId.TryParse (FixedUuid, out var id));
+      return id;
+    }
+  }
+
+  [Fact]
+  public static void ReadMap_MissingFileReportsMapNotFound () {
+    using var context = new SliceTestContext ();
+    var repository = context.Open ();
+
+    Assert.Equal (
+      ReadMapError.MapNotFound,
+      repository.ReadMap ().Error
+    );
+    Assert.Equal (
+      ReadMapError.MapNotFound,
+      repository.GetMapInfo ("project").Error
+    );
+  }
+
+  [Fact]
+  public static void ReadMap_ParsesEntriesAndPreservesMapInfo () {
+    using var context = new SliceTestContext ();
+    var repository = context.Open ();
+    const string Map = """
+
+
+
+      a-b.c:d D:/a b/c
+
+      q https://example.com/x y
+
+      u 路径 空格
+
+      lead  leading space
+
+
+      """;
+    File.WriteAllBytes (
+      Path.Combine (context.RepositoryPath, "omm.map"),
+      Encoding.UTF8.GetBytes (Map)
+    );
+
+    var (entries, error) = repository.ReadMap ();
+
+    Assert.Equal (ReadMapError.None, error);
+    Assert.Equal (4, entries.Count);
+    Assert.Same (StringComparer.OrdinalIgnoreCase, entries.Comparer);
+    Assert.Equal ("D:/a b/c", entries["a-b.c:d"]);
+    Assert.Equal ("D:/a b/c", entries["A-B.C:D"]);
+    Assert.Equal ("https://example.com/x y", entries["q"]);
+    Assert.Equal ("路径 空格", entries["u"]);
+    Assert.Equal (" leading space", entries["lead"]);
+    Assert.Equal (
+      "D:/a b/c",
+      repository.GetMapInfo ("a-b.c:d").MapInfo
+    );
+    Assert.Equal (
+      ReadMapError.None,
+      repository.GetMapInfo ("q").Error
+    );
+    Assert.Equal (
+      ReadMapError.RepositoryIdNotFound,
+      repository.GetMapInfo ("missing").Error
+    );
+    Assert.Equal (
+      ReadMapError.RepositoryIdInvalid,
+      repository.GetMapInfo ("Bad").Error
+    );
+  }
+
+  [Fact]
+  public static void ReadMap_ParsesLargeLinesAcrossBufferBoundaries () {
+    using var context = new SliceTestContext ();
+    var repository = context.Open ();
+    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+    string path = new ('x', 20000);
+    string map = "p " + path + "\nq second\n";
+    File.WriteAllBytes (mapPath, Encoding.UTF8.GetBytes (map));
+
+    var (entries, error) = repository.ReadMap ();
+
+    Assert.Equal (ReadMapError.None, error);
+    Assert.Equal (path, entries["p"]);
+    Assert.Equal ("second", entries["q"]);
+  }
+
+  [Fact]
+  public static void ReadMap_IgnoresEmptyLinesAndAcceptsEmptyFile () {
+    using var context = new SliceTestContext ();
+    var repository = context.Open ();
+    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+    File.WriteAllBytes (mapPath, []);
+
+    var (entries, err) = repository.ReadMap ();
+
+    Assert.Equal (ReadMapError.None, err);
+    Assert.Empty (entries);
+
+    File.WriteAllBytes (mapPath, Encoding.UTF8.GetBytes ("\n\n\n"));
+
+    (entries, err) = repository.ReadMap ();
+
+    Assert.Equal (ReadMapError.None, err);
+    Assert.Empty (entries);
+  }
+
+  [Fact]
+  public static void ReadMap_RejectsBomCrlfInvalidUtf8AndMalformedLines () {
+    using var context = new SliceTestContext ();
+    var repository = context.Open ();
+    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+
+    foreach (var text in new List ()) {
+      File.WriteAllBytes (mapPath, text);
+
+      Assert.Equal (
+        ReadMapError.MapMalformed,
+        repository.ReadMap ().Error
+      );
+    }
+  }
+
+  [Fact]
+  public static void ReadMap_RejectsInvalidRecordIdAndDuplicates () {
+    using var context = new SliceTestContext ();
+    var repository = context.Open ();
+    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+
+    foreach (var text in new InvalidList ()) {
+      File.WriteAllBytes (mapPath, text);
+
+      Assert.Equal (
+        ReadMapError.RepositoryIdInvalid,
+        repository.ReadMap ().Error
+      );
+    }
+
+    File.WriteAllBytes (mapPath, "p one\np two\n"u8);
+
+    Assert.Equal (
+      ReadMapError.DuplicateRepositoryId,
+      repository.ReadMap ().Error
+    );
+  }
+
+  [Fact]
+  public static void GenerateLink_AcceptsValidRepositoryIdsAndProducesNoNewline () {
+    ReadOnlySpan<string> valid_ids = [
+      "project",
+      "a-b.c:d",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ];
+
+    foreach (string id in valid_ids) {
+      var (link, err) = Repository.GenerateLink (id, FixedId);
+      Assert.Equal (GenerateLinkError.None, err);
+      Assert.Equal ($"omm://{id}/s/{FixedUuid}", link);
+      Assert.DoesNotContain (
+        "\n",
+        link,
+        StringComparison.OrdinalIgnoreCase
+      );
+      Assert.DoesNotContain (
+        "\r",
+        link,
+        StringComparison.OrdinalIgnoreCase
+      );
+    }
+  }
+
+  [Fact]
+  public static void GenerateLink_RejectsInvalidRepositoryIds () {
+    ReadOnlySpan<string?> invalid_ids = [
+      null,
+      "",
+      "Project",
+      "project1",
+      "project_x",
+      "bad id",
+      "bad/id",
+      "bad\nid",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ];
+
+    foreach (string? id in invalid_ids) {
+      var (link, err) = Repository.GenerateLink (id, FixedId);
+
+      Assert.Equal (GenerateLinkError.RepositoryIdInvalid, err);
+      Assert.Equal ("", link);
+    }
+  }
+
+  [Fact]
+  public static void GenerateLink_RejectsInvalidSliceId () {
+    var (link, err) = Repository.GenerateLink (
+      "project",
+      new SliceId (0, 0)
+    );
+    Assert.Equal (GenerateLinkError.InvalidUuid, err);
+    Assert.Equal ("", link);
+  }
+}

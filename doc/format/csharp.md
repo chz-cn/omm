@@ -25,6 +25,17 @@ non-null state in the constructor, declare reference members non-nullable,
 and do not add null fallbacks or define behavior for the uninitialized
 state only to cover `default`.
 
+Prefer a constructor over `init` accessors to establish state. An `init`
+property without `required` is optional by construction: the compiler
+accepts an instance that never set it, so the type cannot enforce its own
+invariants the way a constructor can. `required` only moves the check to
+the call site and still lets an object initializer supply members in any
+order. These small, focused structs have no members that are legitimately
+left unset; take every member in a constructor and assign it there. Use
+`init` only when a member is genuinely optional and its unset value is a
+valid state, and do not reach for `init` just to enable `with` expressions
+or object initializers.
+
 A data struct must not implement collection interfaces: an interface call
 boxes a copy, so mutations can be lost. Mutate a struct through the original
 value or a `ref` property.
@@ -283,11 +294,11 @@ Keep guard clauses and clear `if`/`else` statements when they are easier to
 read than a conditional expression. `IDE0045` and `IDE0046` are suppressed
 because the IDE pushes the opposite way.
 
-Use the configured naming rules. Private non-constant fields use
-`_snake_case`, local variables use `snake_case` without a leading
-underscore, and public members and constants use PascalCase. Do not use
-`camelCase` for private fields or local variables; it is harder to read at
-a glance.
+Use the configured naming rules. Private non-constant fields, properties,
+and events use `_snake_case`, local variables and parameters use
+`snake_case` without a leading underscore, and public members and
+constants use PascalCase. Do not use `camelCase` for private fields,
+local variables, or parameters; it is harder to read at a glance.
 
 Place `using` directives outside the namespace, with `System` directives
 first and separate from other groups. Use file-scoped namespaces.
