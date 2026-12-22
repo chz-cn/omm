@@ -1,0 +1,6 @@
+- name: C# practices
+  href: csharp/
+- name: Test practices
+  href: tests.md
+- name: .NET CLI practices
+  href: dotnet-cli.md

@@ -6,6 +6,7 @@ usage and format guides. Start with the [homepage](index.md).
 - `usage.md` describes what the library does and how to use it.
 - `directory-map.md` describes the repository layout.
 - `format/` holds the Markdown and C# formatting rules.
+- `practice/` holds implementation practices, currently including C# guides.
 - `docfx.json` configures the DocFX site, `index.md` is its homepage,
   `guide/` holds authored step-by-step pages, and `api/` and `_site/` are
   generated output.
