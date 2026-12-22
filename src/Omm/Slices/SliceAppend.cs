@@ -22,18 +22,18 @@ public static class SliceAppendText {
       return false;
     }
 
-    if (string.Equals (text, NoneText, StringComparison.OrdinalIgnoreCase)) {
+    if (string.Equals (text, NoneText, StringComparison.Ordinal)) {
       append = SliceAppend.None;
       return true;
     }
 
-    if (string.Equals (text, DividerText, StringComparison.OrdinalIgnoreCase)) {
+    if (string.Equals (text, DividerText, StringComparison.Ordinal)) {
       append = SliceAppend.Divider;
       return true;
     }
 
     if (string.Equals (
-      text, TimestampText, StringComparison.OrdinalIgnoreCase
+      text, TimestampText, StringComparison.Ordinal
     )) {
       append = SliceAppend.Timestamp;
       return true;

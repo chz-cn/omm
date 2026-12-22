@@ -40,10 +40,10 @@ public sealed class RepositoryIoTests {
     File.Delete (path);
     _ = Directory.CreateDirectory (path);
 
-    var (meta, error) = repository.ReadSlice (id);
+    var read = repository.ReadSlice (id);
 
-    Assert.Equal (ReadSliceError.IoFailure, error);
-    Assert.Equal (default (SliceMeta), meta);
+    Assert.Equal (ReadSliceError.IoFailure, read.Error);
+    Assert.Equal (default (SliceMeta), read.Meta);
 
     var appended = repository.CreateSlice ("alice", SliceAppend.None);
 
@@ -119,10 +119,10 @@ public sealed class RepositoryIoTests {
     Directory.Delete (bucket, true);
     File.WriteAllText (bucket, "not-a-directory");
 
-    var (meta, readError) = repository.ReadSlice (id);
+    var read = repository.ReadSlice (id);
 
-    Assert.Equal (ReadSliceError.IoFailure, readError);
-    Assert.Equal (default (SliceMeta), meta);
+    Assert.Equal (ReadSliceError.IoFailure, read.Error);
+    Assert.Equal (default (SliceMeta), read.Meta);
 
     Directory.Delete (context.RepositoryPath, true);
     File.WriteAllText (context.RepositoryPath, "not-a-directory");

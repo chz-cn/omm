@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Security;
 using System.Text;
@@ -112,7 +111,7 @@ public static class PathRules {
         string? parent = Path.GetDirectoryName (directory);
 
         if (parent is null || string.Equals (
-          parent, directory, StringComparison.OrdinalIgnoreCase
+          parent, directory, StringComparison.Ordinal
         )) {
           break;
         }

@@ -33,7 +33,9 @@ public sealed class SliceTestContext : IDisposable {
     );
 
     if (error is not OpenRepositoryError.None) {
-      throw new InvalidOperationException ($"仓库无法打开：{error}");
+      throw new InvalidOperationException (
+        $"repository could not be opened: {error}"
+      );
     }
 
     return repository;
@@ -43,7 +45,7 @@ public sealed class SliceTestContext : IDisposable {
     Span<char> chars = stackalloc char[32];
     _ = Guid.NewGuid ().TryFormat (chars, out int written, "N");
 
-    return new string (chars[..written]);
+    return new (chars[..written]);
   }
 
   public void AddIdentity (string name) => _ = Directory.CreateDirectory (
@@ -77,7 +79,7 @@ public sealed class SliceTestContext : IDisposable {
 
     if (result.Error is not CreateSliceError.None) {
       throw new InvalidOperationException (
-        $"创建 slice 失败：{result.Error}"
+        $"create slice failed: {result.Error}"
       );
     }
 

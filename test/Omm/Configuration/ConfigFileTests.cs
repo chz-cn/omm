@@ -29,14 +29,14 @@ public sealed class ConfigFileTests {
       Assert.EndsWith (
         Path.Combine (".config", "omm", "config.json"),
         ConfigFile.GetConfigPath (),
-        StringComparison.OrdinalIgnoreCase
+        StringComparison.Ordinal
       );
 
       Environment.SetEnvironmentVariable ("OMM_CONFIG", "");
       Assert.EndsWith (
         Path.Combine (".config", "omm", "config.json"),
         ConfigFile.GetConfigPath (),
-        StringComparison.OrdinalIgnoreCase
+        StringComparison.Ordinal
       );
     }
     finally {
@@ -178,10 +178,22 @@ public sealed class ConfigFileTests {
         new UTF8Encoding (false)
       );
 
-      var caseInsensitive = repository.CreateSlice ("alice");
+      var wrongCaseProperty = repository.CreateSlice ("alice");
 
-      Assert.Equal (CreateSliceError.None, caseInsensitive.Error);
-      Assert.Equal (SliceAppend.Divider, caseInsensitive.Meta.Append);
+      Assert.Equal (CreateSliceError.None, wrongCaseProperty.Error);
+      Assert.Null (wrongCaseProperty.Meta.Append);
+      Assert.NotNull (wrongCaseProperty.Path);
+
+      File.WriteAllText (
+        context.ConfigPath,
+        "{\"append\":\"DIVIDER\"}",
+        new UTF8Encoding (false)
+      );
+
+      var wrongCaseValue = repository.CreateSlice ("alice");
+
+      Assert.Equal (CreateSliceError.ConfigMalformed, wrongCaseValue.Error);
+      Assert.Null (wrongCaseValue.Path);
     }
     finally {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);
@@ -411,10 +423,10 @@ public sealed class ConfigFileTests {
         AppendSliceError.None,
         repository.Append (created.Meta.Id, "alice", content)
       );
-      var (meta, error) = repository.ReadSlice (created.Meta.Id);
+      var read = repository.ReadSlice (created.Meta.Id);
 
-      Assert.Equal (ReadSliceError.None, error);
-      Assert.Equal (SliceAppend.Divider, meta.Append);
+      Assert.Equal (ReadSliceError.None, read.Error);
+      Assert.Equal (SliceAppend.Divider, read.Meta.Append);
 
       byte[] bytes = context.ReadSliceBytes (created.Meta.Id);
       byte[] expectedSuffix = Encoding.UTF8.GetBytes ("\n\nA\n\n---");

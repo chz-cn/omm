@@ -26,6 +26,7 @@ public sealed class SliceIdTests {
     Assert.True (id.IsValid);
     Assert.True (SliceId.TryParse (Encoding.UTF8.GetBytes (text), out var parsed));
     Assert.True (parsed.Equals (id));
+    Assert.Equal (id.GetHashCode (), parsed.GetHashCode ());
     Assert.Equal (Guid.Parse (text), id.Value);
   }
 
@@ -132,6 +133,16 @@ public sealed class SliceIdTests {
     Assert.False (SliceId.TryFromPath (
       System.IO.Path.Combine (
         "repo", "src", ValidUuid[..2], ValidUuid[2..] + ".txt"
+      ), out _
+    ));
+    Assert.False (SliceId.TryFromPath (
+      System.IO.Path.Combine (
+        "repo", "src", ValidUuid[..2], ValidUuid[2..] + ".MD"
+      ), out _
+    ));
+    Assert.False (SliceId.TryFromPath (
+      System.IO.Path.Combine (
+        "repo", "SRC", ValidUuid[..2], ValidUuid[2..] + ".md"
       ), out _
     ));
     Assert.False (SliceId.TryFromPath (null, out _));

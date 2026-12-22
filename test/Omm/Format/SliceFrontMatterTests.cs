@@ -15,6 +15,9 @@ namespace Test.Format;
 public sealed class SliceFrontMatterTests {
   private const string ValidCreated = "2026-12-07T05:43:14Z";
   private const int AllocationThreshold = 80 * 1024;
+  private static readonly DateTime ValidCreatedTime = new (
+    2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
+  );
 
   [Fact]
   public void ReadSlice_EmptyFileReturnsFrontMatterMissing () {
@@ -28,10 +31,10 @@ public sealed class SliceFrontMatterTests {
     var id = created.Meta.Id;
     context.WriteSliceBytes (id, []);
 
-    var (meta, error) = repository.ReadSlice (id);
+    var read = repository.ReadSlice (id);
 
-    Assert.Equal (ReadSliceError.FrontMatterMissing, error);
-    Assert.Equal (default, meta);
+    Assert.Equal (ReadSliceError.FrontMatterMissing, read.Error);
+    Assert.Equal (default, read.Meta);
   }
 
   [Fact]
@@ -61,11 +64,11 @@ public sealed class SliceFrontMatterTests {
         repository, "alice", Encoding.UTF8.GetBytes (text)
       );
 
-      var (meta, error) = repository.ReadSlice (id);
+      var read = repository.ReadSlice (id);
 
-      Assert.Equal (ReadSliceError.None, error);
-      Assert.Equal ("alice", meta.Identity);
-      Assert.Equal (ValidCreated, meta.Created);
+      Assert.Equal (ReadSliceError.None, read.Error);
+      Assert.Equal ("alice", read.Meta.Identity);
+      Assert.Equal (ValidCreatedTime, read.Meta.Created);
     }
   }
 
@@ -307,7 +310,7 @@ public sealed class SliceFrontMatterTests {
     Assert.Equal ("identity: alice", lines[1]);
     Assert.Equal ("created: " + ValidCreated, lines[2]);
     Assert.StartsWith (
-      "archived: ", lines[3], StringComparison.OrdinalIgnoreCase
+      "archived: ", lines[3], StringComparison.Ordinal
     );
 
     for (int index = 0; index < unknownLines.Length; index++) {
@@ -354,10 +357,10 @@ public sealed class SliceFrontMatterTests {
 
       context.WriteSliceBytes (id, bytes);
 
-      var (meta, error) = repository.ReadSlice (id);
+      var read = repository.ReadSlice (id);
 
-      Assert.Equal (ReadSliceError.FrontMatterMalformed, error);
-      Assert.Equal (default (SliceMeta), meta);
+      Assert.Equal (ReadSliceError.FrontMatterMalformed, read.Error);
+      Assert.Equal (default (SliceMeta), read.Meta);
       Assert.Equal (bytes, context.ReadSliceBytes (id));
     }
   }
@@ -526,10 +529,10 @@ public sealed class SliceFrontMatterTests {
     );
 
     Assert.DoesNotContain (
-      "append:", exclusiveText, StringComparison.OrdinalIgnoreCase
+      "append:", exclusiveText, StringComparison.Ordinal
     );
     Assert.Contains (
-      "append: None\n", appendText, StringComparison.OrdinalIgnoreCase
+      "append: None\n", appendText, StringComparison.Ordinal
     );
   }
 
@@ -702,17 +705,20 @@ public sealed class SliceFrontMatterTests {
     File.WriteAllBytes (path, bytes);
 
     var layout = SliceFrontMatter.ReadFileLayout (path);
-    var (fields, bodyStart, contentEnd, error) = layout;
+    SliceFrontMatterFields fields = layout.Fields;
+    int bodyStart = layout.BodyStart;
+    int contentEnd = layout.ContentEnd;
+    ReadSliceError error = layout.Error;
 
     Assert.Equal (ReadSliceError.None, error);
     Assert.Equal ("alice", fields.Identity);
-    Assert.Equal (ValidCreated, fields.Created);
+    Assert.Equal (ValidCreatedTime, fields.Created);
     Assert.False (fields.Append.HasValue);
     Assert.Null (fields.Archived);
 
-    int identityStart = text.IndexOf ("identity:", StringComparison.OrdinalIgnoreCase);
-    int createdStart = text.IndexOf ("created:", StringComparison.OrdinalIgnoreCase);
-    int closingStart = text.IndexOf ("\n---", StringComparison.OrdinalIgnoreCase) + 1;
+    int identityStart = text.IndexOf ("identity:", StringComparison.Ordinal);
+    int createdStart = text.IndexOf ("created:", StringComparison.Ordinal);
+    int closingStart = text.IndexOf ("\n---", StringComparison.Ordinal) + 1;
 
     Assert.Equal (identityStart, layout.IdentityLine.Start);
     Assert.Equal (

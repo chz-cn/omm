@@ -106,9 +106,9 @@ public static class RepositoryMapTests {
 
     Assert.Equal (ReadMapError.None, error);
     Assert.Equal (4, entries.Count);
-    Assert.Same (StringComparer.OrdinalIgnoreCase, entries.Comparer);
+    Assert.Same (StringComparer.Ordinal, entries.Comparer);
     Assert.Equal ("D:/a b/c", entries["a-b.c:d"]);
-    Assert.Equal ("D:/a b/c", entries["A-B.C:D"]);
+    Assert.False (entries.ContainsKey ("A-B.C:D"));
     Assert.Equal ("https://example.com/x y", entries["q"]);
     Assert.Equal ("路径 空格", entries["u"]);
     Assert.Equal (" leading space", entries["lead"]);
@@ -144,6 +144,21 @@ public static class RepositoryMapTests {
     Assert.Equal (ReadMapError.None, error);
     Assert.Equal (path, entries["p"]);
     Assert.Equal ("second", entries["q"]);
+  }
+
+  [Fact]
+  public static void ReadMap_AcceptsFinalLineWithoutTrailingNewline () {
+    using var context = new SliceTestContext ();
+    var repository = context.Open ();
+    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+
+    File.WriteAllBytes (mapPath, "p D:/path"u8.ToArray ());
+
+    var (entries, error) = repository.ReadMap ();
+
+    Assert.Equal (ReadMapError.None, error);
+    Assert.Single (entries);
+    Assert.Equal ("D:/path", entries["p"]);
   }
 
   [Fact]
@@ -220,12 +235,12 @@ public static class RepositoryMapTests {
       Assert.DoesNotContain (
         "\n",
         link,
-        StringComparison.OrdinalIgnoreCase
+        StringComparison.Ordinal
       );
       Assert.DoesNotContain (
         "\r",
         link,
-        StringComparison.OrdinalIgnoreCase
+        StringComparison.Ordinal
       );
     }
   }

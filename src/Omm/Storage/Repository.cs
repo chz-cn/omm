@@ -32,12 +32,11 @@ public readonly struct Repository (string root) {
   private const int FrontMatterContentStart = 4;
   private const int MapBufferSize = 4096;
 
-  private static readonly UTF8Encoding _utf8 = new (false);
   private static readonly UTF8Encoding _strict_utf8 = new (false, true);
 
   public string Root { get; } = root;
 
-  public bool IsOpened => this.Root.Length > 0;
+  public bool IsOpened => !string.IsNullOrEmpty (this.Root);
 
   public static (Repository Repository, CreateRepositoryError Error)
     Create (string? path) {
@@ -114,68 +113,67 @@ public readonly struct Repository (string root) {
   public CreateSliceResult CreateSliceExclusive (string? identity)
     => this.CreateSliceExplicit (identity, null, SliceId.New ());
 
-  public (SliceMeta Meta, ReadSliceError Error) ReadSlice (
-    ReadOnlySpan<byte> uuid) {
+  public ReadSliceResult ReadSlice (ReadOnlySpan<byte> uuid) {
     if (!this.IsOpened) {
-      return (default, ReadSliceError.RepositoryNotOpened);
+      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
     }
 
     var rootStatus = this.GetRootStatus ();
 
     if (rootStatus is RepositoryRootStatus.Missing) {
-      return (default, ReadSliceError.RepositoryNotFound);
+      return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
     }
 
     if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return (default, ReadSliceError.IoFailure);
+      return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
     if (!SliceId.TryParse (uuid, out var id)) {
-      return (default, ReadSliceError.InvalidUuid);
+      return new ReadSliceResult (ReadSliceError.InvalidUuid);
     }
 
     return this.ReadSliceCore (id);
   }
 
-  public (SliceMeta Meta, ReadSliceError Error) ReadSlice (string? uuid) {
+  public ReadSliceResult ReadSlice (string? uuid) {
     if (!this.IsOpened) {
-      return (default, ReadSliceError.RepositoryNotOpened);
+      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
     }
 
     var rootStatus = this.GetRootStatus ();
 
     if (rootStatus is RepositoryRootStatus.Missing) {
-      return (default, ReadSliceError.RepositoryNotFound);
+      return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
     }
 
     if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return (default, ReadSliceError.IoFailure);
+      return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
     if (!SliceId.TryParse (uuid, out var id)) {
-      return (default, ReadSliceError.InvalidUuid);
+      return new ReadSliceResult (ReadSliceError.InvalidUuid);
     }
 
     return this.ReadSliceCore (id);
   }
 
-  public (SliceMeta Meta, ReadSliceError Error) ReadSlice (SliceId id) {
+  public ReadSliceResult ReadSlice (SliceId id) {
     if (!this.IsOpened) {
-      return (default, ReadSliceError.RepositoryNotOpened);
+      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
     }
 
     var rootStatus = this.GetRootStatus ();
 
     if (rootStatus is RepositoryRootStatus.Missing) {
-      return (default, ReadSliceError.RepositoryNotFound);
+      return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
     }
 
     if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return (default, ReadSliceError.IoFailure);
+      return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
     if (!id.IsValid) {
-      return (default, ReadSliceError.InvalidUuid);
+      return new ReadSliceResult (ReadSliceError.InvalidUuid);
     }
 
     return this.ReadSliceCore (id);
@@ -520,16 +518,18 @@ public readonly struct Repository (string root) {
         return new CreateSliceResult (CreateSliceError.IoFailure);
       }
 
-      SliceMeta meta = new (
-        id, identity, Timestamp.Now (), append, null
-      );
+      DateTime created = Timestamp.Now ();
+      SliceMeta meta = append is SliceAppend value
+        ? new SliceMeta (id, identity, created, value)
+        : new SliceMeta (id, identity, created);
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
       var writeResult = this.WriteAtomicFile (
         path,
         false,
         AtomicWriteKind.Create,
         meta,
-        "",
+        default,
+        default,
         ReadOnlySpan<byte>.Empty,
         default,
         buffer
@@ -552,23 +552,15 @@ public readonly struct Repository (string root) {
     }
   }
 
-  private (SliceMeta Meta, ReadSliceError Error) ReadSliceCore (SliceId id) {
+  private ReadSliceResult ReadSliceCore (SliceId id) {
     string path = this.GetSlicePath (id);
     var (fields, parseError) = SliceFrontMatter.ReadFile (path);
 
     if (parseError is not ReadSliceError.None) {
-      return (default, parseError);
+      return new ReadSliceResult (parseError);
     }
 
-    var validation = this.ValidateFrontMatter (
-      fields, id, out var meta
-    );
-
-    if (validation is not ReadSliceError.None) {
-      return (default, validation);
-    }
-
-    return (meta, ReadSliceError.None);
+    return this.ValidateFrontMatter (fields, id);
   }
 
   private AppendSliceError AppendCore (
@@ -624,31 +616,32 @@ public readonly struct Repository (string root) {
         return MapAppendValidationError (parseError);
       }
 
-      var validation = this.ValidateFrontMatter (
-        fields, id, out var meta
-      );
+      var validation = this.ValidateFrontMatter (fields, id);
 
-      if (validation is not ReadSliceError.None) {
-        return MapAppendValidationError (validation);
+      if (validation.Error is not ReadSliceError.None) {
+        return MapAppendValidationError (validation.Error);
       }
 
-      if (meta.IsArchived) {
+      if (validation.IsArchived) {
         return AppendSliceError.SliceArchived;
       }
+
+      SliceMeta meta = validation.Meta;
 
       if (meta.Append is not SliceAppend append) {
         return AppendSliceError.NotAppendMode;
       }
 
-      string timestamp = append is SliceAppend.Timestamp
+      DateTime timestamp = append is SliceAppend.Timestamp
         ? Timestamp.Now ()
-        : "";
+        : default;
 
       var writeResult = this.WriteAtomicFile (
         path,
         true,
         AtomicWriteKind.Append,
         meta,
+        default,
         timestamp,
         content,
         default,
@@ -711,31 +704,30 @@ public readonly struct Repository (string root) {
         return MapArchiveValidationError (parseError);
       }
 
-      var validation = this.ValidateFrontMatter (
-        layout.Fields, id, out var meta
-      );
+      var validation = this.ValidateFrontMatter (layout.Fields, id);
 
-      if (validation is not ReadSliceError.None) {
-        return MapArchiveValidationError (validation);
+      if (validation.Error is not ReadSliceError.None) {
+        return MapArchiveValidationError (validation.Error);
       }
 
-      if (meta.IsArchived) {
+      if (validation.IsArchived) {
         return ArchiveSliceError.SliceAlreadyArchived;
       }
 
-      SliceMeta archivedMeta = new (
+      SliceMeta meta = validation.Meta;
+      ArchivedSliceMeta archivedMeta = new (
         id,
         meta.Identity,
         meta.Created,
-        null,
         Timestamp.Now ()
       );
       var writeResult = this.WriteAtomicFile (
         path,
         true,
         AtomicWriteKind.Archive,
+        default,
         archivedMeta,
-        "",
+        default,
         ReadOnlySpan<byte>.Empty,
         layout,
         buffer
@@ -804,32 +796,22 @@ public readonly struct Repository (string root) {
     };
   }
 
-  private ReadSliceError ValidateFrontMatter (
-    SliceFrontMatterFields fields, SliceId id, out SliceMeta meta) {
-    meta = default;
-
+  private ReadSliceResult ValidateFrontMatter (
+    SliceFrontMatterFields fields, SliceId id) {
     if (string.IsNullOrEmpty (fields.Identity)) {
-      return ReadSliceError.FrontMatterMissing;
-    }
-
-    if (string.IsNullOrEmpty (fields.Created)) {
-      return ReadSliceError.FrontMatterMissing;
+      return new ReadSliceResult (ReadSliceError.FrontMatterMissing);
     }
 
     if (fields.Archived is not null && fields.Append is not null) {
-      return ReadSliceError.ArchivedAppendPresent;
-    }
-
-    if (fields.Archived?.Length is 0) {
-      return ReadSliceError.ArchivedEmpty;
+      return new ReadSliceResult (ReadSliceError.ArchivedAppendPresent);
     }
 
     if (fields.Append is SliceAppend append && !IsDefinedAppend (append)) {
-      return ReadSliceError.AppendInvalid;
+      return new ReadSliceResult (ReadSliceError.AppendInvalid);
     }
 
     if (!IsValidIdentity (fields.Identity)) {
-      return ReadSliceError.IdentityInvalid;
+      return new ReadSliceResult (ReadSliceError.IdentityInvalid);
     }
 
     var lookupError = LookupWriter (this.Root, fields.Identity)
@@ -844,18 +826,24 @@ public readonly struct Repository (string root) {
       };
 
     if (lookupError is not ReadSliceError.None) {
-      return lookupError;
+      return new ReadSliceResult (lookupError);
     }
 
-    meta = new SliceMeta (
-      id,
-      fields.Identity,
-      fields.Created,
-      fields.Append,
-      fields.Archived
-    );
+    if (fields.Archived is DateTime archived) {
+      return new ReadSliceResult (new ArchivedSliceMeta (
+        id, fields.Identity, fields.Created, archived
+      ));
+    }
 
-    return ReadSliceError.None;
+    if (fields.Append is SliceAppend appendMode) {
+      return new ReadSliceResult (new SliceMeta (
+        id, fields.Identity, fields.Created, appendMode
+      ));
+    }
+
+    return new ReadSliceResult (
+      new SliceMeta (id, fields.Identity, fields.Created)
+    );
   }
 
   private static void WriteAppendContent (
@@ -863,26 +851,75 @@ public readonly struct Repository (string root) {
     ref long position,
     Span<byte> buffer,
     SliceAppend append,
-    string timestamp,
+    DateTime timestamp,
     ReadOnlySpan<byte> content
   ) {
-    WriteBytes (destination, ref position, buffer, "\n\n"u8);
+    WriteLiteral (destination, ref position, "\n\n"u8);
     WriteBytes (destination, ref position, buffer, content);
 
     switch (append) {
       case SliceAppend.None:
         break;
       case SliceAppend.Divider:
-        WriteBytes (destination, ref position, buffer, "\n\n---"u8);
+        WriteLiteral (destination, ref position, "\n\n---"u8);
         break;
       case SliceAppend.Timestamp:
-        WriteBytes (destination, ref position, buffer, "\n\n> "u8);
-        WriteUtf8 (destination, ref position, buffer, timestamp);
-        WriteBytes (destination, ref position, buffer, "\n\n---"u8);
+        Span<byte> timestamp_bytes = stackalloc byte[20];
+
+        if (Timestamp.TryFormatTo (timestamp, timestamp_bytes) is 0) {
+          throw new InvalidOperationException ("Invalid timestamp.");
+        }
+
+        WriteLiteral (destination, ref position, "\n\n> "u8);
+        WriteLiteral (destination, ref position, timestamp_bytes);
+        WriteLiteral (destination, ref position, "\n\n---"u8);
         break;
       default:
         throw new InvalidOperationException ("Unknown append mode.");
     }
+  }
+
+  private static void WriteLiteral (
+    SafeFileHandle destination,
+    ref long position,
+    ReadOnlySpan<byte> data
+  ) {
+    RandomAccess.Write (destination, data, position);
+    position += data.Length;
+  }
+
+  private static bool WriteHeader (
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer,
+    SliceMeta meta
+  ) {
+    int written = meta.TryFormatTo (buffer);
+
+    if (written is 0) {
+      return false;
+    }
+
+    RandomAccess.Write (destination, buffer[..written], position);
+    position += written;
+    return true;
+  }
+
+  private static bool WriteHeader (
+    SafeFileHandle destination,
+    ref long position,
+    Span<byte> buffer,
+    ArchivedSliceMeta meta
+  ) {
+    int written = meta.TryFormatTo (buffer);
+
+    if (written is 0) {
+      return false;
+    }
+
+    RandomAccess.Write (destination, buffer[..written], position);
+    position += written;
+    return true;
   }
 
   private static void WriteBytes (
@@ -898,25 +935,6 @@ public readonly struct Repository (string root) {
       position += count;
       data = data[count..];
     }
-  }
-
-  private static void WriteUtf8 (
-    SafeFileHandle destination,
-    ref long position,
-    Span<byte> buffer,
-    string text
-  ) {
-    int count = _utf8.GetByteCount (text);
-
-    if (count <= buffer.Length) {
-      int written = _utf8.GetBytes (text.AsSpan (), buffer);
-      RandomAccess.Write (destination, buffer[..written], position);
-      position += written;
-      return;
-    }
-
-    byte[] bytes = _utf8.GetBytes (text);
-    WriteBytes (destination, ref position, buffer, bytes);
   }
 
   private static string CreateFileToken () {
@@ -976,17 +994,17 @@ public readonly struct Repository (string root) {
     );
   }
 
-  private static void WriteArchiveContent (
+  private static bool WriteArchiveContent (
     string sourcePath,
     SafeFileHandle destination,
     ref long position,
-    SliceMeta meta,
+    ArchivedSliceMeta meta,
     SliceFrontMatterLayout layout,
     Span<byte> buffer
   ) {
-    SliceFrontMatter.WriteStandardFields (
-      destination, ref position, buffer, meta
-    );
+    if (!WriteHeader (destination, ref position, buffer, meta)) {
+      return false;
+    }
 
     using var source = File.OpenHandle (
       sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
@@ -996,7 +1014,7 @@ public readonly struct Repository (string root) {
     CopyUncoveredFrontMatter (
       source, sourceLength, destination, ref position, layout, buffer
     );
-    SliceFrontMatter.WriteClosingFence (destination, ref position);
+    WriteLiteral (destination, ref position, "---"u8);
     CopyRange (
       source,
       sourceLength,
@@ -1006,6 +1024,7 @@ public readonly struct Repository (string root) {
       sourceLength - layout.BodyStart,
       buffer
     );
+    return true;
   }
 
   private static void CopyUncoveredFrontMatter (
@@ -1098,8 +1117,8 @@ public readonly struct Repository (string root) {
   public static bool IsValidIdentity (string? identity) {
     if (string.IsNullOrEmpty (identity)
       || identity.Length > MaxIdentityLength
-      || string.Equals (identity, ".", StringComparison.OrdinalIgnoreCase)
-      || identity.Contains ("..", StringComparison.OrdinalIgnoreCase)) {
+      || string.Equals (identity, ".", StringComparison.Ordinal)
+      || identity.Contains ("..", StringComparison.Ordinal)) {
       return false;
     }
 
@@ -1140,7 +1159,7 @@ public readonly struct Repository (string root) {
         string name = Path.GetFileName (directory);
 
         if (string.Equals (
-          name, identity, StringComparison.OrdinalIgnoreCase
+          name, identity, StringComparison.Ordinal
         )) {
           return WriterLookupResult.Defined;
         }
@@ -1194,7 +1213,7 @@ public readonly struct Repository (string root) {
     Span<char> chars = stackalloc char[MapBufferSize];
     StringBuilder line = new ();
     Dictionary<string, string> entries = new (
-      StringComparer.OrdinalIgnoreCase
+      StringComparer.Ordinal
     );
     bool isFirstChar = true;
     int read;
@@ -1278,7 +1297,7 @@ public readonly struct Repository (string root) {
     }
 
     return (
-      entries.ToFrozenDictionary (StringComparer.OrdinalIgnoreCase),
+      entries.ToFrozenDictionary (StringComparer.Ordinal),
       ReadMapError.None
     );
   }
@@ -1511,7 +1530,8 @@ public readonly struct Repository (string root) {
     bool overwrite,
     AtomicWriteKind kind,
     SliceMeta meta,
-    string timestamp,
+    ArchivedSliceMeta archivedMeta,
+    DateTime timestamp,
     ReadOnlySpan<byte> content,
     SliceFrontMatterLayout layout,
     byte[] buffer
@@ -1535,10 +1555,11 @@ public readonly struct Repository (string root) {
 
         switch (kind) {
           case AtomicWriteKind.Create:
-            SliceFrontMatter.WriteStandardFields (
-              destination, ref position, buffer, meta
-            );
-            SliceFrontMatter.WriteClosingFence (destination, ref position);
+            if (!WriteHeader (destination, ref position, buffer, meta)) {
+              return AtomicWriteResult.IoFailure;
+            }
+
+            WriteLiteral (destination, ref position, "---"u8);
             break;
           case AtomicWriteKind.Append:
             if (meta.Append is not SliceAppend append) {
@@ -1558,14 +1579,17 @@ public readonly struct Repository (string root) {
             );
             break;
           case AtomicWriteKind.Archive:
-            WriteArchiveContent (
+            if (!WriteArchiveContent (
               targetPath,
               destination,
               ref position,
-              meta,
+              archivedMeta,
               layout,
               buffer
-            );
+            )) {
+              return AtomicWriteResult.IoFailure;
+            }
+
             break;
           default:
             throw new InvalidOperationException ("Unknown write kind.");

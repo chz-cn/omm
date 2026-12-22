@@ -178,7 +178,7 @@ public static class ConfigFile {
               expectAppendValue = string.Equals (
                 name,
                 AppendPropertyName,
-                StringComparison.OrdinalIgnoreCase
+                StringComparison.Ordinal
               );
 
               if (expectAppendValue) {

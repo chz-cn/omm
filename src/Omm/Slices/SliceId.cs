@@ -131,7 +131,7 @@ public readonly struct SliceId : IEquatable<SliceId> {
       string fileName = Path.GetFileName (path);
 
       if (directory is null
-        || !fileName.EndsWith (".md", StringComparison.OrdinalIgnoreCase)) {
+        || !fileName.EndsWith (".md", StringComparison.Ordinal)) {
         return false;
       }
 
@@ -145,7 +145,7 @@ public readonly struct SliceId : IEquatable<SliceId> {
       }
 
       if (!string.Equals (
-        parent, "src", StringComparison.OrdinalIgnoreCase
+        parent, "src", StringComparison.Ordinal
       )) {
         return false;
       }
