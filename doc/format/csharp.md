@@ -67,6 +67,17 @@ suppressions in the nearest `.editorconfig` and explain the reason there.
 
 ## Control-flow style
 
-Keep guard clauses and clear `if`/`else` statements when they are easier to
-read than a conditional expression. `IDE0045` and `IDE0046` are suppressed
-because the IDE pushes the opposite way.
+Keep guard clauses and clear `if`/`else` statements for early exits. Use
+`switch` for conditional values and multi-branch decisions; do not use
+ternary (`?:`) expressions. A ternary grows easily and reversed branches are
+hard to spot in review, while a switch states every branch plainly.
+`IDE0045` and `IDE0046` are suppressed because the IDE pushes conditional
+expressions against this rule.
+
+## Pattern expressions
+
+Use `is` and `is not` for constant, null, type, and range patterns:
+`is 0`, `is not 0`, `is not null`, `is SomeType`, `is Enum.Member`, and
+`is >= low and <= high` (or `is < low or > high` for the outside of a
+range). Keep single relational comparisons bare (`value > 23`, `index < 0`);
+adding `is` there carries no information.

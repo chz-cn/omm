@@ -42,6 +42,29 @@ non-nullable, and they do not get `?` or `??` fallbacks merely because
 checked before use; a reference that must exist is non-nullable from
 construction.
 
+## Absent state
+
+Represent an absent or unset value with the value's own zero state or a
+dedicated value type rather than a parallel `_has_*` flag. A boolean flag
+beside a value can drift out of sync with it; a zero state cannot. Where a
+framework type has no true empty value, define a small specialized struct
+whose `default` is empty, or reject the colliding input at the parse
+boundary. For example, `default(DateTime)` equals a valid
+`0001-01-01T00:00:00Z` timestamp, so a timestamp parser must either reject
+that instant or use a dedicated `Timestamp` value type.
+
+## Fields, constructors, and extensions
+
+Expose public fields directly on data structs (`public T Field;` or
+`public readonly T Field;` in a `readonly struct`) when callers need `ref`
+access to mutate or inspect the value in place; a property returns a copy
+and cannot be passed by `ref`. Keep properties for types with invariants to
+protect.
+
+Use primary constructors for short, direct initialization. Use C# 14
+`extension (T value) { ... }` blocks for extension methods instead of a
+static class that only groups `this` parameters.
+
 ## Static functions
 
 Mark methods and local functions `static` when they do not use instance

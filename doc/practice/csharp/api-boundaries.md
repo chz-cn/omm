@@ -12,11 +12,14 @@ Organize source files into folders by responsibility, with one namespace
 matching each folder path. Do not put every type in the root namespace;
 use the narrowest namespace that describes the type's role.
 
-Prefer `public` over `internal`. Do not use `internal` by default or only to
-share implementation across files. Use `private` for implementation details.
-A helper that serves one file can be a `file`-scoped class or member. Reserve
-`internal` for the rare case where multiple types in the assembly need
-something that cannot be part of the public API.
+Prefer `public` over `internal`. Use `private` for implementation details
+inside a type. For a helper that serves one file, prefer a `file` top-level
+type (`file class`, `file struct`, `file enum`, `file record`) over a private
+nested type: `file` restricts visibility to the declaring file even when
+another `partial` declaration shares the type, and `file` applies only to
+top-level types, not nested types or members. Reserve `internal` for the rare
+case where multiple types in the assembly need something that cannot be part
+of the public API.
 
 Public API types, result structs, error enums, and their constructors are
 public. Callers may construct them freely; do not hide a constructor as
