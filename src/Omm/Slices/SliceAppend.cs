@@ -43,10 +43,30 @@ public static class SliceAppendText {
     return false;
   }
 
-  public static string Format (SliceAppend append) => append switch {
+  public static bool TryParse (ReadOnlySpan<byte> text, out SliceAppend append) {
+    if (text.SequenceEqual ("None"u8)) {
+      append = SliceAppend.None;
+      return true;
+    }
+
+    if (text.SequenceEqual ("divider"u8)) {
+      append = SliceAppend.Divider;
+      return true;
+    }
+
+    if (text.SequenceEqual ("timestamp"u8)) {
+      append = SliceAppend.Timestamp;
+      return true;
+    }
+
+    append = default;
+    return false;
+  }
+
+  public static string? TryFormat (SliceAppend append) => append switch {
     SliceAppend.None => NoneText,
     SliceAppend.Divider => DividerText,
     SliceAppend.Timestamp => TimestampText,
-    _ => throw new InvalidOperationException ("Unknown append mode."),
+    _ => null,
   };
 }

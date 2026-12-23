@@ -58,7 +58,7 @@ public sealed class RepositoryTests {
     Assert.Equal (CreateSliceError.None, result.Error);
     Assert.Equal (CreateSliceError.IoFailure, errorResult.Error);
     Assert.Equal (SliceAppend.Timestamp, ParseAppend (
-      SliceAppendText.Format (SliceAppend.Timestamp)
+      SliceAppendText.TryFormat (SliceAppend.Timestamp)!
     ));
     Assert.True (
       Timestamp.TryParse (

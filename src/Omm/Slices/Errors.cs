@@ -31,6 +31,7 @@ public enum CreateSliceError {
   LockTimeout = 10,
   IoFailure = 11,
   ConfigPathInvalid = 12,
+  ConfigTooLarge = 13,
 }
 
 public enum ReadSliceError {
@@ -50,6 +51,12 @@ public enum ReadSliceError {
   AppendInvalid = 13,
   ArchivedAppendPresent = 14,
   IoFailure = 15,
+  FileTooLarge = 16,
+}
+
+public enum ReadSliceWarning {
+  None = 0,
+  LargeFile = 1,
 }
 
 public enum AppendSliceError {
@@ -74,6 +81,7 @@ public enum AppendSliceError {
   NotAppendMode = 18,
   LockTimeout = 19,
   IoFailure = 20,
+  FileTooLarge = 21,
 }
 
 public enum ArchiveSliceError {
@@ -95,6 +103,7 @@ public enum ArchiveSliceError {
   SliceAlreadyArchived = 15,
   LockTimeout = 16,
   IoFailure = 17,
+  FileTooLarge = 18,
 }
 
 public enum ReadMapError {

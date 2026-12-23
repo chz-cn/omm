@@ -7,6 +7,7 @@ using System.Security;
 
 using Omm.Paths;
 using Omm.Slices;
+using Omm.Yaml;
 
 namespace Omm.Format;
 
@@ -25,23 +26,16 @@ public readonly struct SliceFrontMatterFields (
   public DateTime? Archived { get; } = archived;
 }
 
-public readonly struct SliceFrontMatterLineRange (int start, int end) {
-  public int Start { get; } = start;
-
-  public int End { get; } = end;
-
-  public bool IsEmpty => this.Start == this.End;
-}
-
 public readonly struct SliceFrontMatterLayout (
   SliceFrontMatterFields fields,
-  int bodyStart,
-  int contentEnd,
+  uint bodyStart,
+  uint contentEnd,
   ReadSliceError error,
-  SliceFrontMatterLineRange identityLine,
-  SliceFrontMatterLineRange createdLine,
-  SliceFrontMatterLineRange appendLine,
-  SliceFrontMatterLineRange archivedLine
+  ReadSliceWarning warning,
+  LineRange identityLine,
+  LineRange createdLine,
+  LineRange appendLine,
+  LineRange archivedLine
 ) {
   public SliceFrontMatterLayout (ReadSliceError error)
     : this (
@@ -49,6 +43,7 @@ public readonly struct SliceFrontMatterLayout (
       0,
       0,
       error,
+      ReadSliceWarning.None,
       default,
       default,
       default,
@@ -58,33 +53,42 @@ public readonly struct SliceFrontMatterLayout (
 
   public SliceFrontMatterFields Fields { get; } = fields;
 
-  public int BodyStart { get; } = bodyStart;
+  public uint BodyStart { get; } = bodyStart;
 
-  public int ContentEnd { get; } = contentEnd;
+  public uint ContentEnd { get; } = contentEnd;
 
-  public int FrontMatterEnd => this.ContentEnd;
+  public uint FrontMatterEnd => this.ContentEnd;
 
   public ReadSliceError Error { get; } = error;
 
-  public SliceFrontMatterLineRange IdentityLine { get; } = identityLine;
+  public ReadSliceWarning Warning { get; } = warning;
 
-  public SliceFrontMatterLineRange CreatedLine { get; } = createdLine;
+  public LineRange IdentityLine { get; } = identityLine;
 
-  public SliceFrontMatterLineRange AppendLine { get; } = appendLine;
+  public LineRange CreatedLine { get; } = createdLine;
 
-  public SliceFrontMatterLineRange ArchivedLine { get; } = archivedLine;
+  public LineRange AppendLine { get; } = appendLine;
+
+  public LineRange ArchivedLine { get; } = archivedLine;
 }
 
 public static partial class SliceFrontMatter {
   private const int ReadBufferSize = 4096;
   private const int MaxIdentityLength = 64;
+  private const long LargeFileWarningThreshold = 2 * 1024 * 1024;
 
   public static (
-    SliceFrontMatterFields Fields, ReadSliceError Error
+    SliceFrontMatterFields Fields,
+    ReadSliceWarning Warning,
+    ReadSliceError Error
   ) ReadFile (string path)
     => ReadFileLayout (path) switch {
-      { Fields: var fields, Error: ReadSliceError.None } => (fields, ReadSliceError.None),
-      { Error: var err } => (default, err)
+      {
+        Fields: var fields,
+        Warning: var warning,
+        Error: ReadSliceError.None
+      } => (fields, warning, ReadSliceError.None),
+      { Error: var err } => (default, ReadSliceWarning.None, err)
     };
 
   public static SliceFrontMatterLayout ReadFileLayout (string path) {
@@ -94,18 +98,44 @@ public static partial class SliceFrontMatter {
   }
 
   public static SliceFrontMatterLayout ReadFileLayout (
-    string path, Span<byte> buffer) {
+    string path, Span<byte> buffer)
+    => ReadFileLayoutCore (path, buffer, suppressLargeFileWarning: false);
+
+  public static SliceFrontMatterLayout ReadLargeFileLayout (string path) {
+    Span<byte> buffer = stackalloc byte[ReadBufferSize];
+
+    return ReadLargeFileLayout (path, buffer);
+  }
+
+  public static SliceFrontMatterLayout ReadLargeFileLayout (
+    string path, Span<byte> buffer)
+    => ReadFileLayoutCore (path, buffer, suppressLargeFileWarning: true);
+
+  private static SliceFrontMatterLayout ReadFileLayoutCore (
+    string path, Span<byte> buffer, bool suppressLargeFileWarning) {
     try {
       using var handle = File.OpenHandle (
         path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
       );
 
-      if (RandomAccess.GetLength (handle) is 0) {
+      long fileLength = RandomAccess.GetLength (handle);
+
+      if (fileLength is 0) {
         return ReadFailure (ReadSliceError.FrontMatterMissing);
       }
 
+      if (fileLength > uint.MaxValue) {
+        return ReadFailure (ReadSliceError.FileTooLarge);
+      }
+
+      ReadSliceWarning warning =
+        !suppressLargeFileWarning
+        && fileLength > LargeFileWarningThreshold
+          ? ReadSliceWarning.LargeFile
+          : ReadSliceWarning.None;
+      Span<byte> keyBuffer = stackalloc byte[MaxKeyLength];
       Span<byte> valueBuffer = stackalloc byte[MaxIdentityLength];
-      Parser parser = new (valueBuffer);
+      Parser parser = new (keyBuffer, valueBuffer);
       long offset = 0;
 
       while (parser.Status is ParserStatus.NeedMore) {
@@ -123,7 +153,7 @@ public static partial class SliceFrontMatter {
         parser.Finish ();
       }
 
-      return parser.ToLayout ();
+      return parser.ToLayout (warning);
     }
     catch (FileNotFoundException) {
       return ReadFailure (ClassifyMissingPath (path));

@@ -2,37 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
-using System.Buffers;
 using System.IO;
 using System.Security;
-using System.Text.Json;
+
+using Microsoft.Win32.SafeHandles;
 
 using Omm.Paths;
 using Omm.Slices;
+using Omm.Yaml;
 
 namespace Omm.Configuration;
 
 public static class ConfigFile {
   private const string ConfigDirectory = ".config";
   private const string ProductDirectory = "omm";
-  private const string ConfigFileName = "config.json";
-  private const string AppendPropertyName = "append";
+  private const string ConfigFileName = "config.yml";
   private const int ConfigBufferSize = 4096;
+  private const int MaxKeyLength = 6;
+  private const int MaxAppendValueLength = 9;
+  private const long MaxConfigFileLength = 2 * 1024 * 1024;
 
-  private static readonly JsonReaderOptions _readerOptions = new () {
-    CommentHandling = JsonCommentHandling.Skip,
-    AllowTrailingCommas = true,
-  };
-
-  public static string GetConfigPath () {
-    string? configured = Environment.GetEnvironmentVariable ("OMM_CONFIG");
-
-    if (!string.IsNullOrEmpty (configured)) {
-      return configured;
-    }
-
-    return GetDefaultConfigPath ();
-  }
+  public static string GetConfigPath () => GetConfiguredPath ();
 
   public static (
     SliceAppend? Append,
@@ -59,11 +49,16 @@ public static class ConfigFile {
     }
 
     try {
-      using FileStream stream = new (
+      using SafeFileHandle handle = File.OpenHandle (
         path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
       );
+      long length = RandomAccess.GetLength (handle);
 
-      return ReadAppend (stream);
+      if (length >= MaxConfigFileLength) {
+        return (null, CreateSliceError.ConfigTooLarge);
+      }
+
+      return ReadAppend (handle, length);
     }
     catch (FileNotFoundException) {
       return (null, ClassifyMissingConfigPath (path));
@@ -92,170 +87,35 @@ public static class ConfigFile {
   }
 
   private static (SliceAppend? Append, CreateSliceError Error) ReadAppend (
-    FileStream stream) {
-    byte[] buffer = ArrayPool<byte>.Shared.Rent (ConfigBufferSize);
-    int filled = 0;
-    bool isFinal = false;
-    JsonReaderState state = new (_readerOptions);
-    bool rootStarted = false;
-    bool rootClosed = false;
-    int depth = 0;
-    bool expectAppendValue = false;
-    bool appendFound = false;
-    bool appendInvalid = false;
-    string? appendText = null;
+    SafeFileHandle handle, long length) {
+    Span<byte> keyBuffer = stackalloc byte[MaxKeyLength];
+    Span<byte> valueBuffer = stackalloc byte[MaxAppendValueLength];
+    ConfigParser parser = new (keyBuffer, valueBuffer);
+    Span<byte> buffer = stackalloc byte[ConfigBufferSize];
+    long offset = 0;
 
-    try {
-      while (true) {
-        if (!isFinal && filled < buffer.Length) {
-          int read = stream.Read (buffer, filled, buffer.Length - filled);
+    while (offset < length) {
+      int read = RandomAccess.Read (handle, buffer, offset);
 
-          if (read is 0) {
-            isFinal = true;
-          } else {
-            filled += read;
-          }
-        }
+      if (read is 0) {
+        break;
+      }
 
-        Utf8JsonReader reader = new (
-          buffer.AsSpan (0, filled), isFinal, state
-        );
-        bool madeProgress = false;
+      offset += read;
+      parser.Feed (buffer[..read]);
 
-        try {
-          while (reader.Read ()) {
-            madeProgress = true;
-            JsonTokenType token = reader.TokenType;
-
-            if (rootClosed) {
-              return (null, CreateSliceError.ConfigMalformed);
-            }
-
-            if (!rootStarted) {
-              if (token is not JsonTokenType.StartObject) {
-                return (null, CreateSliceError.ConfigMalformed);
-              }
-
-              rootStarted = true;
-              depth = 1;
-              continue;
-            }
-
-            if (token is JsonTokenType.StartObject
-              or JsonTokenType.StartArray) {
-              if (expectAppendValue) {
-                appendFound = true;
-                appendInvalid = true;
-                expectAppendValue = false;
-              }
-
-              depth++;
-              continue;
-            }
-
-            if (token is JsonTokenType.EndObject
-              or JsonTokenType.EndArray) {
-              if (expectAppendValue) {
-                expectAppendValue = false;
-              }
-
-              depth--;
-
-              if (depth is 0) {
-                if (token is not JsonTokenType.EndObject) {
-                  return (null, CreateSliceError.ConfigMalformed);
-                }
-
-                rootClosed = true;
-              }
-
-              continue;
-            }
-
-            if (depth is 1 && token is JsonTokenType.PropertyName) {
-              string? name = reader.GetString ();
-
-              expectAppendValue = string.Equals (
-                name,
-                AppendPropertyName,
-                StringComparison.Ordinal
-              );
-
-              if (expectAppendValue) {
-                appendFound = false;
-                appendInvalid = false;
-                appendText = null;
-              }
-
-              continue;
-            }
-
-            if (expectAppendValue) {
-              expectAppendValue = false;
-              appendFound = true;
-
-              if (token is JsonTokenType.String) {
-                appendText = reader.GetString ();
-                appendInvalid = false;
-              } else {
-                appendInvalid = true;
-              }
-            }
-          }
-        }
-        catch (JsonException) {
-          return (null, CreateSliceError.ConfigMalformed);
-        }
-        catch (InvalidOperationException) {
-          return (null, CreateSliceError.ConfigMalformed);
-        }
-
-        int consumed = checked((int)reader.BytesConsumed);
-        state = reader.CurrentState;
-
-        int remaining = filled - consumed;
-
-        if (remaining > 0) {
-          Buffer.BlockCopy (buffer, consumed, buffer, 0, remaining);
-        }
-
-        filled = remaining;
-
-        if (isFinal) {
-          if (filled > 0) {
-            return (null, CreateSliceError.ConfigMalformed);
-          }
-
-          break;
-        }
-
-        if (!madeProgress && filled == buffer.Length) {
-          byte[] larger = ArrayPool<byte>.Shared.Rent (buffer.Length * 2);
-          Buffer.BlockCopy (buffer, 0, larger, 0, buffer.Length);
-          ArrayPool<byte>.Shared.Return (buffer);
-          buffer = larger;
-        }
+      if (parser.Error is not CreateSliceError.None) {
+        return (null, parser.Error);
       }
     }
-    finally {
-      ArrayPool<byte>.Shared.Return (buffer);
+
+    CreateSliceError error = parser.Finish ();
+
+    if (error is not CreateSliceError.None) {
+      return (null, error);
     }
 
-    if (!rootStarted || !rootClosed) {
-      return (null, CreateSliceError.ConfigMalformed);
-    }
-
-    if (!appendFound) {
-      return (null, CreateSliceError.None);
-    }
-
-    if (appendInvalid) {
-      return (null, CreateSliceError.ConfigMalformed);
-    }
-
-    return SliceAppendText.TryParse (appendText, out SliceAppend append)
-      ? (append, CreateSliceError.None)
-      : (null, CreateSliceError.ConfigMalformed);
+    return (parser.Append, CreateSliceError.None);
   }
 
   private static CreateSliceError ClassifyMissingConfigPath (string path) {
@@ -269,6 +129,16 @@ public static class ConfigFile {
       PathEntryStatus.IoFailure => CreateSliceError.IoFailure,
       _ => CreateSliceError.IoFailure,
     };
+  }
+
+  private static string GetConfiguredPath () {
+    string? configured = Environment.GetEnvironmentVariable ("OMM_CONFIG");
+
+    if (!string.IsNullOrEmpty (configured)) {
+      return configured;
+    }
+
+    return GetDefaultConfigPath ();
   }
 
   private static string GetDefaultConfigPath () {
@@ -292,13 +162,160 @@ public static class ConfigFile {
   private static (
     string? Path, CreateSliceError Error
   ) TryGetConfigPath () {
-    string? configured = Environment.GetEnvironmentVariable ("OMM_CONFIG");
-    string candidate = string.IsNullOrEmpty (configured)
-      ? GetDefaultConfigPath ()
-      : configured;
+    string candidate = GetConfiguredPath ();
 
     return PathRules.TryGetFullPath (candidate, out string fullPath)
       ? (fullPath, CreateSliceError.None)
       : (null, CreateSliceError.ConfigPathInvalid);
+  }
+
+  private ref struct ConfigParser {
+    private Utf8Decoder _decoder;
+    private KeyParser _key;
+    private ValueParser _value;
+    private bool _in_value;
+    private bool _is_append;
+    private bool _append_seen;
+    private bool _has_append;
+    private SliceAppend _append;
+    private CreateSliceError _error;
+
+    public ConfigParser (Span<byte> keyBuffer, Span<byte> valueBuffer) {
+      this._decoder = default;
+      this._key = new KeyParser (keyBuffer);
+      this._value = new ValueParser (valueBuffer);
+      this._in_value = false;
+      this._is_append = false;
+      this._append_seen = false;
+      this._has_append = false;
+      this._append = default;
+      this._error = CreateSliceError.None;
+    }
+
+    public readonly SliceAppend? Append
+      => this._has_append ? this._append : null;
+
+    public readonly CreateSliceError Error => this._error;
+
+    public void Feed (ReadOnlySpan<byte> bytes) {
+      for (int index = 0;
+        index < bytes.Length && this._error is CreateSliceError.None;
+        index++) {
+        this.ProcessByte (bytes[index]);
+      }
+    }
+
+    public CreateSliceError Finish () {
+      if (this._error is not CreateSliceError.None) {
+        return this._error;
+      }
+
+      if (this._decoder.IsPending) {
+        this.Fail ();
+        return this._error;
+      }
+
+      if (this._in_value) {
+        this.ProcessValueUnit ((int)'\n');
+      } else {
+        this.ProcessKeyUnit ((int)'\n');
+      }
+
+      return this._error;
+    }
+
+    private void ProcessByte (byte value) {
+      switch (this._decoder.Feed (value, out int unit)) {
+        case Utf8FeedStatus.Ascii:
+          if (value is (byte)'\r') {
+            this.Fail ();
+            return;
+          }
+
+          this.DispatchUnit (unit);
+          return;
+        case Utf8FeedStatus.Codepoint:
+          this.DispatchUnit (unit);
+          return;
+        case Utf8FeedStatus.NeedMore:
+          return;
+        default:
+          this.Fail ();
+          return;
+      }
+    }
+
+    private void DispatchUnit (int unit) {
+      if (this._in_value) {
+        this.ProcessValueUnit (unit);
+        return;
+      }
+
+      this.ProcessKeyUnit (unit);
+    }
+
+    private void ProcessKeyUnit (int unit) {
+      switch (this._key.Feed (unit)) {
+        case KeyFeedOutcome.Continue:
+          return;
+        case KeyFeedOutcome.Complete:
+          bool isAppend = this._key.TryGetKey (
+            out ReadOnlySpan<byte> key
+          ) && key.SequenceEqual ("append"u8);
+
+          if (isAppend) {
+            if (this._append_seen) {
+              this.Fail ();
+              return;
+            }
+
+            this._append_seen = true;
+          }
+
+          this._is_append = isAppend;
+          this._value.Reset ();
+          this._in_value = true;
+          this.ProcessValueUnit (unit);
+          return;
+        case KeyFeedOutcome.BlankLine:
+          this.EndLine ();
+          return;
+        default:
+          this.Fail ();
+          return;
+      }
+    }
+
+    private void ProcessValueUnit (int unit) {
+      if (!this._value.Feed (unit)) {
+        return;
+      }
+
+      if (this._is_append) {
+        if (this._value.IsOverflowed
+          || !SliceAppendText.TryParse (
+            this._value.Value, out SliceAppend append
+          )) {
+          this.Fail ();
+          return;
+        }
+
+        this._append = append;
+        this._has_append = true;
+      }
+
+      this.EndLine ();
+    }
+
+    private void EndLine () {
+      this._key.Reset ();
+      this._value.Reset ();
+      this._in_value = false;
+      this._is_append = false;
+    }
+
+    private void Fail () {
+      this._error = CreateSliceError.ConfigMalformed;
+    }
   }
 }
