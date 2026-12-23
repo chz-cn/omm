@@ -506,7 +506,11 @@ public readonly struct Repository (string root) {
       return new CreateSliceResult (configError);
     }
 
-    return this.CreateSliceCore (id, identity, append);
+    return this.CreateSliceCore (
+      id,
+      identity,
+      append == (SliceAppend)(-1) ? null : append
+    );
   }
 
   private CreateSliceResult CreateSliceExplicit (
@@ -585,8 +589,8 @@ public readonly struct Repository (string root) {
         return new CreateSliceResult (CreateSliceError.IoFailure);
       }
 
-      DateTime created = Timestamp.Now ();
-      SliceMeta meta = append is SliceAppend value
+      var created = Timestamp.Now ();
+      var meta = append is SliceAppend value
         ? new SliceMeta (id, identity, created, value)
         : new SliceMeta (id, identity, created);
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
@@ -629,9 +633,7 @@ public readonly struct Repository (string root) {
       return new ReadSliceResult (layout.Error);
     }
 
-    return this.ValidateFrontMatter (
-      layout.Fields, id, layout.Warning
-    );
+    return this.ValidateFrontMatter (layout.Fields, id);
   }
 
   private AppendSliceError AppendCore (
@@ -675,7 +677,7 @@ public readonly struct Repository (string root) {
     try {
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
       var layout =
-        SliceFrontMatter.ReadFileLayout (path, buffer);
+        SliceFrontMatter.ReadLargeFileLayout (path, buffer);
       var fields = layout.Fields;
       var parseError = layout.Error;
 
@@ -697,13 +699,13 @@ public readonly struct Repository (string root) {
         return AppendSliceError.SliceArchived;
       }
 
-      SliceMeta meta = validation.Meta;
+      var meta = validation.Meta;
 
       if (meta.Append is not SliceAppend append) {
         return AppendSliceError.NotAppendMode;
       }
 
-      DateTime timestamp = append is SliceAppend.Timestamp
+      var timestamp = append is SliceAppend.Timestamp
         ? Timestamp.Now ()
         : default;
 
@@ -764,7 +766,7 @@ public readonly struct Repository (string root) {
     try {
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
       var layout =
-        SliceFrontMatter.ReadFileLayout (path, buffer);
+        SliceFrontMatter.ReadLargeFileLayout (path, buffer);
       var parseError = layout.Error;
 
       if (parseError is ReadSliceError.SliceNotFound) {
@@ -785,7 +787,7 @@ public readonly struct Repository (string root) {
         return ArchiveSliceError.SliceAlreadyArchived;
       }
 
-      SliceMeta meta = validation.Meta;
+      var meta = validation.Meta;
       ArchivedSliceMeta archivedMeta = new (
         id,
         meta.Identity,
@@ -868,30 +870,24 @@ public readonly struct Repository (string root) {
   }
 
   private ReadSliceResult ValidateFrontMatter (
-    SliceFrontMatterFields fields, SliceId id,
-    ReadSliceWarning warning = ReadSliceWarning.None) {
+    SliceFrontMatterFields fields, SliceId id) {
     if (string.IsNullOrEmpty (fields.Identity)) {
-      return new ReadSliceResult (
-        ReadSliceError.FrontMatterMissing, warning
-      );
+      return new ReadSliceResult (ReadSliceError.FrontMatterMissing);
     }
 
-    if (fields.Archived is not null && fields.Append is not null) {
-      return new ReadSliceResult (
-        ReadSliceError.ArchivedAppendPresent, warning
-      );
+    bool hasArchived = fields.Archived != default;
+    bool hasAppend = fields.Append != (SliceAppend)(-1);
+
+    if (hasArchived && hasAppend) {
+      return new ReadSliceResult (ReadSliceError.ArchivedAppendPresent);
     }
 
-    if (fields.Append is SliceAppend append && !IsDefinedAppend (append)) {
-      return new ReadSliceResult (
-        ReadSliceError.AppendInvalid, warning
-      );
+    if (hasAppend && !IsDefinedAppend (fields.Append)) {
+      return new ReadSliceResult (ReadSliceError.AppendInvalid);
     }
 
     if (!IsValidIdentity (fields.Identity)) {
-      return new ReadSliceResult (
-        ReadSliceError.IdentityInvalid, warning
-      );
+      return new ReadSliceResult (ReadSliceError.IdentityInvalid);
     }
 
     var lookupError = LookupWriter (this.Root, fields.Identity)
@@ -906,23 +902,23 @@ public readonly struct Repository (string root) {
       };
 
     if (lookupError is not ReadSliceError.None) {
-      return new ReadSliceResult (lookupError, warning);
+      return new ReadSliceResult (lookupError);
     }
 
-    if (fields.Archived is DateTime archived) {
+    if (hasArchived) {
       return new ReadSliceResult (new ArchivedSliceMeta (
-        id, fields.Identity, fields.Created, archived
-      ), warning);
+        id, fields.Identity, fields.Created, fields.Archived
+      ));
     }
 
-    if (fields.Append is SliceAppend appendMode) {
+    if (hasAppend) {
       return new ReadSliceResult (new SliceMeta (
-        id, fields.Identity, fields.Created, appendMode
-      ), warning);
+        id, fields.Identity, fields.Created, fields.Append
+      ));
     }
 
     return new ReadSliceResult (
-      new SliceMeta (id, fields.Identity, fields.Created), warning
+      new SliceMeta (id, fields.Identity, fields.Created)
     );
   }
 
@@ -1123,10 +1119,10 @@ public readonly struct Repository (string root) {
     Span<uint> ends = stackalloc uint[4];
     int count = 0;
 
-    AddLineRange (layout.IdentityLine, starts, ends, ref count);
-    AddLineRange (layout.CreatedLine, starts, ends, ref count);
-    AddLineRange (layout.AppendLine, starts, ends, ref count);
-    AddLineRange (layout.ArchivedLine, starts, ends, ref count);
+    AddLineRange (layout.Lines.Identity, starts, ends, ref count);
+    AddLineRange (layout.Lines.Created, starts, ends, ref count);
+    AddLineRange (layout.Lines.Append, starts, ends, ref count);
+    AddLineRange (layout.Lines.Archived, starts, ends, ref count);
 
     for (int index = 1; index < count; index++) {
       uint start = starts[index];

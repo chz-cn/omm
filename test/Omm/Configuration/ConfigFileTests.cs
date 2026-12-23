@@ -21,22 +21,68 @@ public sealed class ConfigFileTests {
 
     try {
       Environment.SetEnvironmentVariable (
-        "OMM_CONFIG", "/tmp/custom.json"
+        "OMM_CONFIG", "/tmp/custom.yml"
       );
-      Assert.Equal ("/tmp/custom.json", ConfigFile.GetConfigPath ());
+      Assert.Equal ("/tmp/custom.yml", ConfigFile.GetConfigPath ());
 
       Environment.SetEnvironmentVariable ("OMM_CONFIG", null);
       Assert.EndsWith (
-        Path.Combine (".config", "omm", "config.json"),
+        Path.Combine (".config", "omm", "config.yml"),
         ConfigFile.GetConfigPath (),
         StringComparison.Ordinal
       );
 
       Environment.SetEnvironmentVariable ("OMM_CONFIG", "");
       Assert.EndsWith (
-        Path.Combine (".config", "omm", "config.json"),
+        Path.Combine (".config", "omm", "config.yml"),
         ConfigFile.GetConfigPath (),
         StringComparison.Ordinal
+      );
+    }
+    finally {
+      Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);
+    }
+  }
+
+  [Fact]
+  public void TryLoadDefaultAppend_UsesNegativeSentinelWhenAbsentOrInvalid () {
+    using var context = new SliceTestContext ();
+    string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");
+
+    try {
+      Environment.SetEnvironmentVariable (
+        "OMM_CONFIG", Path.Combine (context.Path, "missing.yml")
+      );
+      var (missingAppend, missingError) =
+        ConfigFile.TryLoadDefaultAppend ();
+      Assert.Equal (-1, (int)missingAppend);
+      Assert.Equal (CreateSliceError.None, missingError);
+
+      File.WriteAllText (
+        context.ConfigPath, "pad: value\n", new UTF8Encoding (false)
+      );
+      Environment.SetEnvironmentVariable (
+        "OMM_CONFIG", context.ConfigPath
+      );
+      Assert.Equal (
+        ((SliceAppend)(-1), CreateSliceError.None),
+        ConfigFile.TryLoadDefaultAppend ()
+      );
+
+      File.WriteAllText (
+        context.ConfigPath, "append: divider\n", new UTF8Encoding (false)
+      );
+      Assert.Equal (
+        (SliceAppend.Divider, CreateSliceError.None),
+        ConfigFile.TryLoadDefaultAppend ()
+      );
+
+      File.WriteAllText (
+        context.ConfigPath, "append: invalid\n", new UTF8Encoding (false)
+      );
+      Assert.Equal (
+        ((SliceAppend)(-1), CreateSliceError.ConfigMalformed),
+        ConfigFile.TryLoadDefaultAppend ()
       );
     }
     finally {
@@ -52,7 +98,7 @@ public sealed class ConfigFileTests {
     string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");
     string? previousHome = Environment.GetEnvironmentVariable ("HOME");
     string defaultConfigPath = Path.Combine (
-      context.Path, ".config", "omm", "config.json"
+      context.Path, ".config", "omm", "config.yml"
     );
 
     try {
@@ -89,10 +135,10 @@ public sealed class ConfigFileTests {
 
     try {
       File.WriteAllText (
-        blockingFile, "{}", new UTF8Encoding (false)
+        blockingFile, "append: divider\n", new UTF8Encoding (false)
       );
       Environment.SetEnvironmentVariable (
-        "OMM_CONFIG", Path.Combine (blockingFile, "config.json")
+        "OMM_CONFIG", Path.Combine (blockingFile, "config.yml")
       );
 
       var result = repository.CreateSlice ("alice");
@@ -111,7 +157,7 @@ public sealed class ConfigFileTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    string missingConfig = Path.Combine (context.Path, "missing.json");
+    string missingConfig = Path.Combine (context.Path, "missing.yml");
     string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 
     try {
@@ -142,17 +188,19 @@ public sealed class ConfigFileTests {
         "OMM_CONFIG", context.ConfigPath
       );
 
-      File.WriteAllText (
-        context.ConfigPath, "{}", new UTF8Encoding (false)
-      );
+      foreach (string emptyConfig in new[] { "", "\n", "\n\n" }) {
+        File.WriteAllText (
+          context.ConfigPath, emptyConfig, new UTF8Encoding (false)
+        );
 
-      var exclusive = repository.CreateSlice ("alice");
+        var exclusive = repository.CreateSlice ("alice");
 
-      Assert.Equal (CreateSliceError.None, exclusive.Error);
-      Assert.Null (exclusive.Meta.Append);
-      Assert.NotNull (exclusive.Path);
+        Assert.Equal (CreateSliceError.None, exclusive.Error);
+        Assert.Null (exclusive.Meta.Append);
+        Assert.NotNull (exclusive.Path);
+      }
 
-      (string Json, SliceAppend Append)[] cases = [
+      (string Yaml, SliceAppend Append)[] cases = [
         ("None", SliceAppend.None),
         ("divider", SliceAppend.Divider),
         ("timestamp", SliceAppend.Timestamp),
@@ -161,7 +209,7 @@ public sealed class ConfigFileTests {
       foreach (var item in cases) {
         File.WriteAllText (
           context.ConfigPath,
-          "{\"append\":\"" + item.Json + "\"}",
+          "append: " + item.Yaml + "\n",
           new UTF8Encoding (false)
         );
 
@@ -174,7 +222,7 @@ public sealed class ConfigFileTests {
 
       File.WriteAllText (
         context.ConfigPath,
-        "{\"APPEND\":\"DIVIDER\"}",
+        "pad: ignored\nAPPEND: divider\n",
         new UTF8Encoding (false)
       );
 
@@ -186,7 +234,7 @@ public sealed class ConfigFileTests {
 
       File.WriteAllText (
         context.ConfigPath,
-        "{\"append\":\"DIVIDER\"}",
+        "append: DIVIDER\n",
         new UTF8Encoding (false)
       );
 
@@ -212,7 +260,7 @@ public sealed class ConfigFileTests {
         "OMM_CONFIG", context.ConfigPath
       );
       File.WriteAllText (
-        context.ConfigPath, "{ not json", new UTF8Encoding (false)
+        context.ConfigPath, "append: [not yaml\n", new UTF8Encoding (false)
       );
 
       var exclusive = repository.CreateSliceExclusive ("alice");
@@ -268,19 +316,56 @@ public sealed class ConfigFileTests {
         "OMM_CONFIG", context.ConfigPath
       );
 
-      string config = "{\n"
-        + "/* " + new string ('c', 20000) + " */\n"
-        + "\"pad\": \"" + new string ('x', 20000) + "\",\n"
-        + "\"append\": \"divider\"\n"
-        + "}\n";
+      var builder = new StringBuilder ();
+
+      builder.Append ("padding: ").Append ('x', 20000).Append ('\n');
+
+      for (int index = 0; index < 300; index++) {
+        builder.Append ("unknown").Append (index)
+          .Append (": value").Append (index).Append ('\n');
+      }
+
+      builder.Append ("append: divider\n");
+
       File.WriteAllText (
-        context.ConfigPath, config, new UTF8Encoding (false)
+        context.ConfigPath, builder.ToString (), new UTF8Encoding (false)
       );
 
       var result = repository.CreateSlice ("alice");
 
       Assert.Equal (CreateSliceError.None, result.Error);
       Assert.Equal (SliceAppend.Divider, result.Meta.Append);
+    }
+    finally {
+      Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);
+    }
+  }
+
+  [Fact]
+  public void CreateSlice_ConfigAtSizeLimitReturnsTooLarge () {
+    using var context = new SliceTestContext ();
+    context.AddIdentity ("alice");
+    var repository = context.Open ();
+    string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");
+
+    try {
+      Environment.SetEnvironmentVariable (
+        "OMM_CONFIG", context.ConfigPath
+      );
+
+      using (FileStream stream = new (
+        context.ConfigPath, FileMode.Create, FileAccess.Write
+      )) {
+        byte[] content = Encoding.UTF8.GetBytes ("append: divider\n");
+
+        stream.Write (content, 0, content.Length);
+        stream.SetLength (2 * 1024 * 1024);
+      }
+
+      var tooLarge = repository.CreateSlice ("alice");
+
+      Assert.Equal (CreateSliceError.ConfigTooLarge, tooLarge.Error);
+      Assert.Equal (0, context.CountSliceFiles ());
     }
     finally {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", previous);
@@ -300,14 +385,15 @@ public sealed class ConfigFileTests {
       );
 
       string[] invalidConfigs = [
-        "{ not json",
-        "[]",
-        "{\"append\": 1}",
-        "{\"append\": \"exclusive\"}",
-        "{\"append\": \"\"}",
-        "",
-        "{} {}",
-        "{\"append\": \"None\"} extra",
+        "append: exclusive\n",
+        "append: DIVIDER\n",
+        "append:\n",
+        "append: divider\nappend: timestamp\n",
+        "append: [1]\n",
+        "append: \"divider\"\n",
+        "{ not yaml",
+        "bad\tkey: value\n",
+        "append: divider\r\n",
       ];
 
       foreach (string config in invalidConfigs) {
@@ -321,7 +407,17 @@ public sealed class ConfigFileTests {
         Assert.Equal (0, context.CountSliceFiles ());
       }
 
-      byte[] lockedConfig = Encoding.UTF8.GetBytes ("{}");
+      File.WriteAllBytes (
+        context.ConfigPath, new byte[] { 0xFF, 0xFE }
+      );
+
+      Assert.Equal (
+        CreateSliceError.ConfigMalformed,
+        repository.CreateSlice ("alice").Error
+      );
+      Assert.Equal (0, context.CountSliceFiles ());
+
+      byte[] validConfig = Encoding.UTF8.GetBytes ("append: divider\n");
 
       using (FileStream stream = new (
         context.ConfigPath,
@@ -329,7 +425,7 @@ public sealed class ConfigFileTests {
         FileAccess.Write,
         FileShare.None
       )) {
-        stream.Write (lockedConfig, 0, lockedConfig.Length);
+        stream.Write (validConfig, 0, validConfig.Length);
         stream.Flush ();
 
         var locked = repository.CreateSlice ("alice");
@@ -367,10 +463,10 @@ public sealed class ConfigFileTests {
     ];
 
     if (OperatingSystem.IsWindows ()) {
-      invalidPaths.Add ("C:\\bad|path\\config.json");
-      invalidPaths.Add ("C:\\bad<path\\config.json");
-      invalidPaths.Add ("C:\\bad?path\\config.json");
-      invalidPaths.Add ("C:\\bad:name\\config.json");
+      invalidPaths.Add ("C:\\bad|path\\config.yml");
+      invalidPaths.Add ("C:\\bad<path\\config.yml");
+      invalidPaths.Add ("C:\\bad?path\\config.yml");
+      invalidPaths.Add ("C:\\bad:name\\config.yml");
     }
 
     try {
@@ -403,7 +499,7 @@ public sealed class ConfigFileTests {
       );
       File.WriteAllText (
         context.ConfigPath,
-        "{\"append\":\"divider\"}",
+        "append: divider\n",
         new UTF8Encoding (false)
       );
 
@@ -414,7 +510,7 @@ public sealed class ConfigFileTests {
 
       File.WriteAllText (
         context.ConfigPath,
-        "{\"append\":\"invalid\"}",
+        "append: invalid\n",
         new UTF8Encoding (false)
       );
       byte[] content = [0x41];

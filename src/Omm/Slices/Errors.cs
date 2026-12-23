@@ -54,11 +54,6 @@ public enum ReadSliceError {
   FileTooLarge = 16,
 }
 
-public enum ReadSliceWarning {
-  None = 0,
-  LargeFile = 1,
-}
-
 public enum AppendSliceError {
   None = 0,
   RepositoryNotOpened = 1,

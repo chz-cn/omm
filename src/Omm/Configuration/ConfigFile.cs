@@ -22,75 +22,76 @@ public static class ConfigFile {
   private const int MaxAppendValueLength = 9;
   private const long MaxConfigFileLength = 2 * 1024 * 1024;
 
-  public static string GetConfigPath () => GetConfiguredPath ();
-
   public static (
-    SliceAppend? Append,
+    SliceAppend Append,
     CreateSliceError Error
   ) TryLoadDefaultAppend () {
-    var (path, pathError) = TryGetConfigPath ();
+    var (path, err) = TryGetConfigPath ();
 
-    if (pathError is not CreateSliceError.None || path is null) {
-      return (null, pathError);
+    if (err is not CreateSliceError.None) {
+      return ((SliceAppend)(-1), err);
     }
 
-    PathEntryStatus entryStatus = PathRules.ProbeEntry (path);
+    var status = PathRules.ProbeEntry (path);
 
-    if (entryStatus is PathEntryStatus.Missing) {
-      return (null, CreateSliceError.None);
+    if (status is PathEntryStatus.Missing) {
+      return ((SliceAppend)(-1), CreateSliceError.None);
     }
 
-    if (entryStatus is PathEntryStatus.InvalidComponent) {
-      return (null, CreateSliceError.ConfigPathInvalid);
+    if (status is PathEntryStatus.InvalidComponent) {
+      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
     }
 
-    if (entryStatus is not PathEntryStatus.File) {
-      return (null, CreateSliceError.IoFailure);
+    if (status is not PathEntryStatus.File) {
+      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
     }
 
     try {
-      using SafeFileHandle handle = File.OpenHandle (
-        path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+      using var handle = File.OpenHandle (
+        path,
+        FileMode.Open,
+        FileAccess.Read,
+        FileShare.ReadWrite
       );
       long length = RandomAccess.GetLength (handle);
 
       if (length >= MaxConfigFileLength) {
-        return (null, CreateSliceError.ConfigTooLarge);
+        return ((SliceAppend)(-1), CreateSliceError.ConfigTooLarge);
       }
 
       return ReadAppend (handle, length);
     }
     catch (FileNotFoundException) {
-      return (null, ClassifyMissingConfigPath (path));
+      return ((SliceAppend)(-1), ClassifyMissingConfigPath (path));
     }
     catch (DirectoryNotFoundException) {
-      return (null, ClassifyMissingConfigPath (path));
+      return ((SliceAppend)(-1), ClassifyMissingConfigPath (path));
     }
     catch (PathTooLongException) {
-      return (null, CreateSliceError.ConfigPathInvalid);
+      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
     }
     catch (IOException) {
-      return (null, CreateSliceError.IoFailure);
+      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
     }
     catch (UnauthorizedAccessException) {
-      return (null, CreateSliceError.IoFailure);
+      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
     }
     catch (ArgumentException) {
-      return (null, CreateSliceError.ConfigPathInvalid);
+      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
     }
     catch (NotSupportedException) {
-      return (null, CreateSliceError.ConfigPathInvalid);
+      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
     }
     catch (SecurityException) {
-      return (null, CreateSliceError.IoFailure);
+      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
     }
   }
 
-  private static (SliceAppend? Append, CreateSliceError Error) ReadAppend (
+  private static (SliceAppend Append, CreateSliceError Error) ReadAppend (
     SafeFileHandle handle, long length) {
-    Span<byte> keyBuffer = stackalloc byte[MaxKeyLength];
-    Span<byte> valueBuffer = stackalloc byte[MaxAppendValueLength];
-    ConfigParser parser = new (keyBuffer, valueBuffer);
+    Span<byte> key_buffer = stackalloc byte[MaxKeyLength];
+    Span<byte> value_buffer = stackalloc byte[MaxAppendValueLength];
+    ConfigParser parser = new (key_buffer, value_buffer);
     Span<byte> buffer = stackalloc byte[ConfigBufferSize];
     long offset = 0;
 
@@ -105,23 +106,21 @@ public static class ConfigFile {
       parser.Feed (buffer[..read]);
 
       if (parser.Error is not CreateSliceError.None) {
-        return (null, parser.Error);
+        return ((SliceAppend)(-1), parser.Error);
       }
     }
 
-    CreateSliceError error = parser.Finish ();
+    var error = parser.Finish ();
 
     if (error is not CreateSliceError.None) {
-      return (null, error);
+      return ((SliceAppend)(-1), error);
     }
 
     return (parser.Append, CreateSliceError.None);
   }
 
-  private static CreateSliceError ClassifyMissingConfigPath (string path) {
-    PathEntryStatus status = PathRules.ClassifyNotFound (path);
-
-    return status switch {
+  private static CreateSliceError ClassifyMissingConfigPath (string path)
+    => PathRules.ClassifyNotFound (path) switch {
       PathEntryStatus.Missing => CreateSliceError.None,
       PathEntryStatus.InvalidComponent => CreateSliceError.ConfigPathInvalid,
       PathEntryStatus.File => CreateSliceError.IoFailure,
@@ -129,9 +128,8 @@ public static class ConfigFile {
       PathEntryStatus.IoFailure => CreateSliceError.IoFailure,
       _ => CreateSliceError.IoFailure,
     };
-  }
 
-  private static string GetConfiguredPath () {
+  public static string GetConfigPath () {
     string? configured = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 
     if (!string.IsNullOrEmpty (configured)) {
@@ -159,15 +157,11 @@ public static class ConfigFile {
     );
   }
 
-  private static (
-    string? Path, CreateSliceError Error
-  ) TryGetConfigPath () {
-    string candidate = GetConfiguredPath ();
-
-    return PathRules.TryGetFullPath (candidate, out string fullPath)
-      ? (fullPath, CreateSliceError.None)
-      : (null, CreateSliceError.ConfigPathInvalid);
-  }
+  private static (string Path, CreateSliceError Error) TryGetConfigPath ()
+    => PathRules.TryGetFullPath (GetConfigPath (), out string path) switch {
+      true => (path, CreateSliceError.None),
+      false => ("", CreateSliceError.ConfigPathInvalid),
+    };
 
   private ref struct ConfigParser {
     private Utf8Decoder _decoder;
@@ -180,10 +174,10 @@ public static class ConfigFile {
     private SliceAppend _append;
     private CreateSliceError _error;
 
-    public ConfigParser (Span<byte> keyBuffer, Span<byte> valueBuffer) {
+    public ConfigParser (Span<byte> key_buffer, Span<byte> value_buffer) {
       this._decoder = default;
-      this._key = new KeyParser (keyBuffer);
-      this._value = new ValueParser (valueBuffer);
+      this._key = new (key_buffer);
+      this._value = new (value_buffer);
       this._in_value = false;
       this._is_append = false;
       this._append_seen = false;
@@ -192,8 +186,11 @@ public static class ConfigFile {
       this._error = CreateSliceError.None;
     }
 
-    public readonly SliceAppend? Append
-      => this._has_append ? this._append : null;
+    public readonly SliceAppend Append
+      => this._has_append switch {
+        true => this._append,
+        false => (SliceAppend)(-1)
+      };
 
     public readonly CreateSliceError Error => this._error;
 
@@ -216,9 +213,10 @@ public static class ConfigFile {
       }
 
       if (this._in_value) {
-        this.ProcessValueUnit ((int)'\n');
-      } else {
-        this.ProcessKeyUnit ((int)'\n');
+        this.ProcessValueUnit ('\n');
+      }
+      else {
+        this.ProcessKeyUnit ('\n');
       }
 
       return this._error;
@@ -260,7 +258,7 @@ public static class ConfigFile {
           return;
         case KeyFeedOutcome.Complete:
           bool isAppend = this._key.TryGetKey (
-            out ReadOnlySpan<byte> key
+            out var key
           ) && key.SequenceEqual ("append"u8);
 
           if (isAppend) {
@@ -294,7 +292,7 @@ public static class ConfigFile {
       if (this._is_append) {
         if (this._value.IsOverflowed
           || !SliceAppendText.TryParse (
-            this._value.Value, out SliceAppend append
+            this._value.Value, out var append
           )) {
           this.Fail ();
           return;
@@ -314,8 +312,6 @@ public static class ConfigFile {
       this._is_append = false;
     }
 
-    private void Fail () {
-      this._error = CreateSliceError.ConfigMalformed;
-    }
+    private void Fail () => this._error = CreateSliceError.ConfigMalformed;
   }
 }

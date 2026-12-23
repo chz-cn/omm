@@ -16,7 +16,7 @@ public sealed class SliceTestContext : IDisposable {
       "omm-test-" + CreateToken ()
     );
     this.RepositoryPath = System.IO.Path.Combine (this.Path, "repo");
-    this.ConfigPath = System.IO.Path.Combine (this.Path, "config.json");
+    this.ConfigPath = System.IO.Path.Combine (this.Path, "config.yml");
 
     _ = Directory.CreateDirectory (this.RepositoryPath);
   }

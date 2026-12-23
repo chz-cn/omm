@@ -53,7 +53,7 @@ public static partial class SliceFrontMatter {
     private FieldValue (
       string? identity,
       DateTime timestamp,
-      SliceAppend? append,
+      SliceAppend append,
       ReadSliceError error
     ) {
       this.Identity = identity;
@@ -66,21 +66,21 @@ public static partial class SliceFrontMatter {
 
     public DateTime Timestamp { get; }
 
-    public SliceAppend? Append { get; }
+    public SliceAppend Append { get; }
 
     public ReadSliceError Error { get; }
 
     public static FieldValue FromIdentity (string identity)
-      => new (identity, default, null, ReadSliceError.None);
+      => new (identity, default, (SliceAppend)(-1), ReadSliceError.None);
 
     public static FieldValue FromTimestamp (DateTime timestamp)
-      => new (null, timestamp, null, ReadSliceError.None);
+      => new (null, timestamp, (SliceAppend)(-1), ReadSliceError.None);
 
     public static FieldValue FromAppend (SliceAppend append)
       => new (null, default, append, ReadSliceError.None);
 
     public static FieldValue Failed (ReadSliceError error)
-      => new (null, default, null, error);
+      => new (null, default, (SliceAppend)(-1), error);
   }
 
   private struct FieldsBuilder {
@@ -88,8 +88,8 @@ public static partial class SliceFrontMatter {
     private string _identity;
     private DateTime _created;
     private bool _has_created;
-    private SliceAppend? _append;
-    private DateTime? _archived;
+    private SliceAppend _append;
+    private DateTime _archived;
     private LineRange _identity_line;
     private LineRange _created_line;
     private LineRange _append_line;
@@ -100,8 +100,8 @@ public static partial class SliceFrontMatter {
       this._identity = "";
       this._created = default;
       this._has_created = false;
-      this._append = null;
-      this._archived = null;
+      this._append = (SliceAppend)(-1);
+      this._archived = default;
       this._identity_line = default;
       this._created_line = default;
       this._append_line = default;
@@ -173,20 +173,21 @@ public static partial class SliceFrontMatter {
     }
 
     public SliceFrontMatterLayout ToLayout (
-      uint bodyStart, uint contentEnd, ReadSliceWarning warning
-    ) => new (
-      new SliceFrontMatterFields (
-        this._identity, this._created, this._append, this._archived
-      ),
-      bodyStart,
-      contentEnd,
-      ReadSliceError.None,
-      warning,
-      this._identity_line,
-      this._created_line,
-      this._append_line,
-      this._archived_line
-    );
+      uint body_start, uint content_end
+    ) => new (body_start, content_end) {
+      Fields = new SliceFrontMatterFields {
+        Identity = this._identity,
+        Created = this._created,
+        Append = this._append,
+        Archived = this._archived,
+      },
+      Lines = new SliceFrontMatterLines {
+        Identity = this._identity_line,
+        Created = this._created_line,
+        Append = this._append_line,
+        Archived = this._archived_line,
+      },
+    };
 
     private static uint GetFieldBit (StandardField field) => field switch {
       StandardField.Identity => IdentityBit,
@@ -212,11 +213,11 @@ public static partial class SliceFrontMatter {
     private uint _body_start;
     private uint _content_end;
 
-    public Parser (Span<byte> keyBuffer, Span<byte> valueBuffer) {
+    public Parser (Span<byte> key_buffer, Span<byte> value_buffer) {
       this._decoder = default;
       this._tracker = default;
-      this._key = new KeyParser (keyBuffer);
-      this._value = new ValueParser (valueBuffer);
+      this._key = new KeyParser (key_buffer);
+      this._value = new ValueParser (value_buffer);
       this._fields = new FieldsBuilder ();
       this._field = StandardField.None;
       this._phase = ParserPhase.Opening;
@@ -265,7 +266,7 @@ public static partial class SliceFrontMatter {
       this.Fail (ReadSliceError.FrontMatterMissing);
     }
 
-    public SliceFrontMatterLayout ToLayout (ReadSliceWarning warning) {
+    public SliceFrontMatterLayout ToLayout () {
       if (this._status is not ParserStatus.Closed) {
         return new SliceFrontMatterLayout (
           this._status is ParserStatus.Error
@@ -275,7 +276,7 @@ public static partial class SliceFrontMatter {
       }
 
       return this._fields.ToLayout (
-        this._body_start, this._content_end, warning
+        this._body_start, this._content_end
       );
     }
 
@@ -453,8 +454,8 @@ public static partial class SliceFrontMatter {
       StandardField field, ValueParser value
     ) => field switch {
       StandardField.Identity => FinishIdentity (value),
-      StandardField.Created => FinishTimestamp (value, isArchived: false),
-      StandardField.Archived => FinishTimestamp (value, isArchived: true),
+      StandardField.Created => FinishTimestamp (value, is_archived: false),
+      StandardField.Archived => FinishTimestamp (value, is_archived: true),
       StandardField.Append => FinishAppend (value),
       _ => FieldValue.Failed (ReadSliceError.FrontMatterMalformed),
     };
@@ -494,7 +495,7 @@ public static partial class SliceFrontMatter {
     }
 
     private static FieldValue FinishTimestamp (
-      ValueParser value, bool isArchived
+      ValueParser value, bool is_archived
     ) {
       ReadOnlySpan<byte> text = value.Value;
 
@@ -504,7 +505,7 @@ public static partial class SliceFrontMatter {
 
       if (text.IsEmpty) {
         return FieldValue.Failed (
-          isArchived
+          is_archived
             ? ReadSliceError.ArchivedEmpty
             : ReadSliceError.FrontMatterMissing
         );
@@ -655,8 +656,8 @@ public static partial class SliceFrontMatter {
         case KeyFeedOutcome.Complete:
           StandardField field = ClassifyKey (this._key);
 
-          if (!this._fields.TrySelectField (field, out var selectError)) {
-            this.Fail (selectError);
+          if (!this._fields.TrySelectField (field, out var select_error)) {
+            this.Fail (select_error);
             return;
           }
 
@@ -676,28 +677,28 @@ public static partial class SliceFrontMatter {
 
     private void ProcessValueUnit (int unit) {
       if (!this._value.Feed (unit)) {
-        ReadSliceError partialError = ValidatePartialField (
+        ReadSliceError partial_error = ValidatePartialField (
           this._field, this._value
         );
 
-        if (partialError is not ReadSliceError.None) {
-          this.Fail (partialError);
+        if (partial_error is not ReadSliceError.None) {
+          this.Fail (partial_error);
         }
 
         return;
       }
 
       if (this._field is not StandardField.None) {
-        var fieldValue = FinishField (this._field, this._value);
+        var field_value = FinishField (this._field, this._value);
 
-        if (fieldValue.Error is not ReadSliceError.None) {
-          this.Fail (fieldValue.Error);
+        if (field_value.Error is not ReadSliceError.None) {
+          this.Fail (field_value.Error);
           return;
         }
 
         this._fields.SetValue (
           this._field,
-          fieldValue,
+          field_value,
           this._tracker.LineRange (this._tracker.Position + 1)
         );
       }

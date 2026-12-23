@@ -705,40 +705,121 @@ public sealed class SliceFrontMatterTests {
     File.WriteAllBytes (path, bytes);
 
     var layout = SliceFrontMatter.ReadFileLayout (path);
-    SliceFrontMatterFields fields = layout.Fields;
-    int bodyStart = layout.BodyStart;
-    int contentEnd = layout.ContentEnd;
-    ReadSliceError error = layout.Error;
+    var fields = layout.Fields;
+    uint bodyStart = layout.BodyStart;
+    uint contentEnd = layout.ContentEnd;
+    var error = layout.Error;
 
     Assert.Equal (ReadSliceError.None, error);
     Assert.Equal ("alice", fields.Identity);
     Assert.Equal (ValidCreatedTime, fields.Created);
-    Assert.False (fields.Append.HasValue);
-    Assert.Null (fields.Archived);
+    Assert.Equal ((SliceAppend)(-1), fields.Append);
+    Assert.Equal (default, fields.Archived);
 
     int identityStart = text.IndexOf ("identity:", StringComparison.Ordinal);
     int createdStart = text.IndexOf ("created:", StringComparison.Ordinal);
     int closingStart = text.IndexOf ("\n---", StringComparison.Ordinal) + 1;
 
-    Assert.Equal (identityStart, layout.IdentityLine.Start);
+    Assert.Equal ((uint)identityStart, layout.IdentityLine.Start);
     Assert.Equal (
-      identityStart + "identity: alice\n".Length,
+      (uint)(identityStart + "identity: alice\n".Length),
       layout.IdentityLine.End
     );
-    Assert.Equal (createdStart, layout.CreatedLine.Start);
+    Assert.Equal ((uint)createdStart, layout.CreatedLine.Start);
     Assert.Equal (
-      createdStart + "created: ".Length + ValidCreated.Length + 1,
+      (uint)(createdStart + "created: ".Length + ValidCreated.Length + 1),
       layout.CreatedLine.End
     );
     Assert.True (layout.AppendLine.IsEmpty);
     Assert.True (layout.ArchivedLine.IsEmpty);
-    Assert.Equal (closingStart, contentEnd);
+    Assert.Equal ((uint)closingStart, contentEnd);
     Assert.Equal (
       "\nbody",
       Encoding.UTF8.GetString (
-        bytes, bodyStart, bytes.Length - bodyStart
+        bytes, (int)bodyStart, bytes.Length - (int)bodyStart
       )
     );
+  }
+
+  [Fact]
+  public void ReadFileLayout_WarnsOnlyAboveTwoMegabyteThreshold () {
+    using var context = new SliceTestContext ();
+    context.AddIdentity ("alice");
+    var repository = context.Open ();
+    var created = repository.CreateSliceExclusive ("alice");
+
+    Assert.Equal (CreateSliceError.None, created.Error);
+
+    var id = created.Meta.Id;
+    string path = context.GetSlicePath (id);
+    byte[] header = Encoding.UTF8.GetBytes (
+      "---\nidentity: alice\ncreated: " + ValidCreated + "\n---\nbody"
+    );
+    const long threshold = 2L * 1024 * 1024;
+
+    void WriteFileOfLength (long length) {
+      using var stream = new FileStream (
+        path, FileMode.Create, FileAccess.Write
+      );
+
+      stream.Write (header, 0, header.Length);
+      stream.SetLength (length);
+    }
+
+    WriteFileOfLength (threshold);
+
+    var atThreshold = SliceFrontMatter.ReadFileLayout (path);
+
+    Assert.Equal (ReadSliceError.None, atThreshold.Error);
+    Assert.Equal (ReadSliceWarning.None, atThreshold.Warning);
+
+    WriteFileOfLength (threshold + 1);
+
+    var aboveThreshold = SliceFrontMatter.ReadFileLayout (path);
+
+    Assert.Equal (ReadSliceError.None, aboveThreshold.Error);
+    Assert.Equal (ReadSliceWarning.LargeFile, aboveThreshold.Warning);
+    Assert.Equal (
+      ReadSliceWarning.None,
+      SliceFrontMatter.ReadLargeFileLayout (path).Warning
+    );
+
+    var read = repository.ReadSlice (id);
+
+    Assert.Equal (ReadSliceError.None, read.Error);
+    Assert.Equal (ReadSliceWarning.LargeFile, read.Warning);
+
+    var large = repository.ReadSliceLarge (id);
+
+    Assert.Equal (ReadSliceError.None, large.Error);
+    Assert.Equal (ReadSliceWarning.None, large.Warning);
+  }
+
+  [Fact]
+  public void ReadFileLayout_RejectsFilesBeyondUIntOffsetRange () {
+    using var context = new SliceTestContext ();
+    context.AddIdentity ("alice");
+    var repository = context.Open ();
+    var created = repository.CreateSliceExclusive ("alice");
+
+    Assert.Equal (CreateSliceError.None, created.Error);
+
+    var id = created.Meta.Id;
+    string path = context.GetSlicePath (id);
+
+    using (FileStream stream = new (
+      path, FileMode.Create, FileAccess.Write
+    )) {
+      stream.SetLength ((long)uint.MaxValue + 1);
+    }
+
+    var layout = SliceFrontMatter.ReadFileLayout (path);
+
+    Assert.Equal (ReadSliceError.FileTooLarge, layout.Error);
+
+    var read = repository.ReadSlice (id);
+
+    Assert.Equal (ReadSliceError.FileTooLarge, read.Error);
   }
 
   private static string BuildPadPrefixTo (int targetLength) {
