@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
-using System.Globalization;
 
 namespace Omm.Slices;
 
@@ -59,11 +58,11 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
       }
     }
 
-    Span<byte> created = stackalloc byte[SliceHeaderFormat.TimestampLength];
+    Span<byte> created = stackalloc byte[Timestamp.Size];
 
-    if (!SliceHeaderFormat.TryWriteTimestamp (
-      this.Created, created, out int created_length
-    )) {
+    int created_length = Timestamp.TryFormatTo (this.Created, created);
+
+    if (created_length is 0) {
       return 0;
     }
 
@@ -144,14 +143,13 @@ public readonly struct ArchivedSliceMeta : IEquatable<ArchivedSliceMeta> {
   public DateTime Archived { get; }
 
   public int TryFormatTo (Span<byte> destination) {
-    Span<byte> created = stackalloc byte[SliceHeaderFormat.TimestampLength];
-    Span<byte> archived = stackalloc byte[SliceHeaderFormat.TimestampLength];
+    Span<byte> created = stackalloc byte[Timestamp.Size];
+    Span<byte> archived = stackalloc byte[Timestamp.Size];
 
-    if (!SliceHeaderFormat.TryWriteTimestamp (
-      this.Created, created, out int created_length
-    ) || !SliceHeaderFormat.TryWriteTimestamp (
-      this.Archived, archived, out int archived_length
-    )) {
+    int created_length = Timestamp.TryFormatTo (this.Created, created);
+    int archived_length = Timestamp.TryFormatTo (this.Archived, archived);
+
+    if (created_length is 0 || archived_length is 0) {
       return 0;
     }
 
@@ -201,36 +199,6 @@ public readonly struct ArchivedSliceMeta : IEquatable<ArchivedSliceMeta> {
 }
 
 file static class SliceHeaderFormat {
-  public const int TimestampLength = 20;
-
-  private const string TimestampPattern = "yyyy-MM-dd'T'HH:mm:ss'Z'";
-
-  public static bool TryWriteTimestamp (
-    DateTime value, Span<byte> destination, out int length
-  ) {
-    length = 0;
-
-    if (destination.Length < TimestampLength) {
-      return false;
-    }
-
-    Span<char> chars = stackalloc char[TimestampLength];
-
-    if (!value.TryFormat (
-      chars, out int chars_written, TimestampPattern,
-      CultureInfo.InvariantCulture
-    ) || chars_written is not TimestampLength) {
-      return false;
-    }
-
-    for (int index = 0; index < TimestampLength; index++) {
-      destination[index] = (byte)chars[index];
-    }
-
-    length = TimestampLength;
-    return true;
-  }
-
   public static int WriteAsciiField (
     Span<byte> destination,
     ReadOnlySpan<byte> prefix,

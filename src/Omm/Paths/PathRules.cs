@@ -52,6 +52,12 @@ public static class PathRules {
     catch (SecurityException) {
       return PathEntryStatus.IoFailure;
     }
+
+    static bool IsNotDirectoryError (IOException exception) {
+      int code = exception.HResult & 0xFFFF;
+
+      return OperatingSystem.IsWindows () ? code is 267 : code is 20;
+    }
   }
 
   public static PathEntryStatus ProbeDirectory (
@@ -172,21 +178,15 @@ public static class PathRules {
     }
   }
 
-  private static bool IsNotDirectoryError (IOException exception) {
-    int code = exception.HResult & 0xFFFF;
-
-    return OperatingSystem.IsWindows () ? code is 267 : code is 20;
-  }
-
-  public static bool TryGetFullPath (string? path, out string fullPath) {
-    fullPath = "";
+  public static bool TryGetFullPath (string? path, out string full_path) {
+    full_path = "";
 
     if (string.IsNullOrWhiteSpace (path)) {
       return false;
     }
 
     try {
-      fullPath = Path.GetFullPath (path);
+      full_path = Path.GetFullPath (path);
     }
     catch (ArgumentException) {
       return false;
@@ -204,20 +204,18 @@ public static class PathRules {
       return false;
     }
 
-    return IsValidFullPath (fullPath);
+    return IsValidFullPath (full_path);
   }
 
-  private static bool IsValidFullPath (string path) {
-    if (OperatingSystem.IsWindows ()) {
-      return path.Length <= 32767
+  private static bool IsValidFullPath (string path)
+    => OperatingSystem.IsWindows () switch {
+      true => path.Length <= 32767
         && !ContainsInvalidChar (path)
-        && !HasOverlongComponent (path);
-    }
-
-    return Encoding.UTF8.GetByteCount (path) < 4096
-      && !ContainsInvalidChar (path)
-      && !HasOverlongComponent (path);
-  }
+        && !HasOverlongComponent (path),
+      false => Encoding.UTF8.GetByteCount (path) < 4096
+        && !ContainsInvalidChar (path)
+        && !HasOverlongComponent (path),
+    };
 
   private static bool HasOverlongComponent (string path) {
     int start = 0;
@@ -231,9 +229,7 @@ public static class PathRules {
         continue;
       }
 
-      var component = path.AsSpan (
-        start, index - start
-      );
+      var component = path.AsSpan (start, index - start);
 
       if (component.Length > 0) {
         if (OperatingSystem.IsWindows ()) {

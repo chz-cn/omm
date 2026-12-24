@@ -178,9 +178,6 @@ file struct FieldsBuilder {
 }
 
 file ref struct Parser {
-  public const int MaxTimestampLength = 20;
-  public const int MaxAppendLength = 9;
-
   public static ReadOnlySpan<byte> IdentityKeyText => "identity"u8;
 
   public static ReadOnlySpan<byte> CreatedKeyText => "created"u8;
@@ -294,83 +291,6 @@ file ref struct Parser {
     return default;
   }
 
-  private static bool IsTimestampByte (
-    ReadOnlySpan<byte> prefix, byte value
-  ) => prefix.Length switch {
-    0 or 1 or 2 or 3 => value is >= (byte)'0' and <= (byte)'9',
-    4 or 7 => value is (byte)'-',
-    5 => value is (byte)'0' or (byte)'1',
-    6 => value is >= (byte)'0' and <= (byte)'9'
-      && ((((prefix[5] - (byte)'0') * 10) + (value - (byte)'0'))
-        is >= 1 and <= 12),
-    8 => value is >= (byte)'0' and <= (byte)'3',
-    9 => value is >= (byte)'0' and <= (byte)'9'
-      && ((((prefix[8] - (byte)'0') * 10) + (value - (byte)'0'))
-        is >= 1 and <= 31),
-    10 => value is (byte)'T',
-    11 => value is >= (byte)'0' and <= (byte)'2',
-    12 => value is >= (byte)'0' and <= (byte)'9'
-      && (((prefix[11] - (byte)'0') * 10) + (value - (byte)'0'))
-        <= 23,
-    13 or 16 => value is (byte)':',
-    14 or 17 => value is >= (byte)'0' and <= (byte)'5',
-    15 or 18 => value is >= (byte)'0' and <= (byte)'9',
-    19 => value is (byte)'Z',
-    _ => false,
-  };
-
-  private static bool TryParseTimestamp (
-    ReadOnlySpan<byte> text, out DateTime value
-  ) {
-    value = default;
-
-    if (text.Length is not MaxTimestampLength) {
-      return false;
-    }
-
-    int year = ((text[0] - (byte)'0') * 1000)
-      + ((text[1] - (byte)'0') * 100)
-      + ((text[2] - (byte)'0') * 10)
-      + (text[3] - (byte)'0');
-    int month = ((text[5] - (byte)'0') * 10)
-      + (text[6] - (byte)'0');
-    int day = ((text[8] - (byte)'0') * 10)
-      + (text[9] - (byte)'0');
-    int hour = ((text[11] - (byte)'0') * 10)
-      + (text[12] - (byte)'0');
-    int minute = ((text[14] - (byte)'0') * 10)
-      + (text[15] - (byte)'0');
-    int second = ((text[17] - (byte)'0') * 10)
-      + (text[18] - (byte)'0');
-
-    if (year is < 1 or > 9999
-      || month is < 1 or > 12
-      || hour > 23
-      || minute > 59
-      || second > 59) {
-      return false;
-    }
-
-    if (day < 1 || day > DateTime.DaysInMonth (year, month)) {
-      return false;
-    }
-
-    value = new DateTime (
-      year, month, day, hour, minute, second, DateTimeKind.Utc
-    );
-    return true;
-  }
-
-  private static bool IsPrefix (
-    ReadOnlySpan<byte> text, ReadOnlySpan<byte> candidate
-  ) => text.Length <= candidate.Length
-    && text.SequenceEqual (candidate[..text.Length]);
-
-  private static bool IsAppendPrefix (ReadOnlySpan<byte> text)
-    => IsPrefix (text, "None"u8)
-      || IsPrefix (text, "divider"u8)
-      || IsPrefix (text, "timestamp"u8);
-
   private static ReadSliceError InvalidFieldError (
     StandardField field
   ) => field switch {
@@ -380,65 +300,6 @@ file ref struct Parser {
     StandardField.Append => ReadSliceError.AppendInvalid,
     _ => ReadSliceError.FrontMatterMalformed,
   };
-
-  private static ReadSliceError ValidatePartialField (
-    StandardField field, ValueParser value
-  ) {
-    if (field is 0) {
-      return ReadSliceError.None;
-    }
-
-    if (value.IsOverflowed) {
-      return InvalidFieldError (field);
-    }
-
-    var text = value.Value;
-
-    switch (field) {
-      case StandardField.Identity:
-        for (int index = 0; index < text.Length; index++) {
-          byte current = text[index];
-
-          if (current is not ((>= (byte)'a' and <= (byte)'z')
-            or (byte)'-' or (byte)'.')) {
-            return ReadSliceError.IdentityInvalid;
-          }
-
-          if (current is (byte)'.' && index > 0
-            && text[index - 1] is (byte)'.') {
-            return ReadSliceError.IdentityInvalid;
-          }
-        }
-
-        return ReadSliceError.None;
-      case StandardField.Created or StandardField.Archived:
-        if (text.Length > MaxTimestampLength) {
-          return ReadSliceError.TimestampInvalid;
-        }
-
-        for (int index = 0; index < text.Length; index++) {
-          if (!IsTimestampByte (text[..index], text[index])) {
-            return ReadSliceError.TimestampInvalid;
-          }
-        }
-
-        if (text.Length is MaxTimestampLength
-          && !TryParseTimestamp (text, out _)) {
-          return ReadSliceError.TimestampInvalid;
-        }
-
-        return ReadSliceError.None;
-      case StandardField.Append:
-        if (text.Length > MaxAppendLength
-          || !IsAppendPrefix (text)) {
-          return ReadSliceError.AppendInvalid;
-        }
-
-        return ReadSliceError.None;
-      default:
-        return ReadSliceError.FrontMatterMalformed;
-    }
-  }
 
   private static ReadSliceError ParseIdentity (
     ValueParser value, out string identity
@@ -492,19 +353,11 @@ file ref struct Parser {
         : ReadSliceError.FrontMatterMissing;
     }
 
-    if (text.Length is not MaxTimestampLength) {
-      return ReadSliceError.TimestampInvalid;
-    }
+    timestamp = Timestamp.TryParse (text);
 
-    for (int index = 0; index < MaxTimestampLength; index++) {
-      if (!IsTimestampByte (text[..index], text[index])) {
-        return ReadSliceError.TimestampInvalid;
-      }
-    }
-
-    return TryParseTimestamp (text, out timestamp)
-      ? ReadSliceError.None
-      : ReadSliceError.TimestampInvalid;
+    return timestamp == default
+      ? ReadSliceError.TimestampInvalid
+      : ReadSliceError.None;
   }
 
   private static ReadSliceError ParseAppend (
@@ -711,12 +564,8 @@ file ref struct Parser {
 
   private void ProcessValueUnit (int unit) {
     if (!this._value.Feed (unit)) {
-      var partial_error = ValidatePartialField (
-        this._field, this._value
-      );
-
-      if (partial_error is not ReadSliceError.None) {
-        this.Fail (partial_error);
+      if (this._field is not 0 && this._value.IsOverflowed) {
+        this.Fail (InvalidFieldError (this._field));
       }
 
       return;
