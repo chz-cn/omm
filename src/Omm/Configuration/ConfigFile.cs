@@ -29,21 +29,21 @@ public static class ConfigFile {
     var (path, err) = TryGetConfigPath ();
 
     if (err is not CreateSliceError.None) {
-      return ((SliceAppend)(-1), err);
+      return (default, err);
     }
 
     var status = PathRules.ProbeEntry (path);
 
     if (status is PathEntryStatus.Missing) {
-      return ((SliceAppend)(-1), CreateSliceError.None);
+      return (default, CreateSliceError.None);
     }
 
     if (status is PathEntryStatus.InvalidComponent) {
-      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
+      return (default, CreateSliceError.ConfigPathInvalid);
     }
 
     if (status is not PathEntryStatus.File) {
-      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
+      return (default, CreateSliceError.IoFailure);
     }
 
     try {
@@ -56,34 +56,34 @@ public static class ConfigFile {
       long length = RandomAccess.GetLength (handle);
 
       if (length >= MaxConfigFileLength) {
-        return ((SliceAppend)(-1), CreateSliceError.ConfigTooLarge);
+        return (default, CreateSliceError.ConfigTooLarge);
       }
 
       return ReadAppend (handle, length);
     }
     catch (FileNotFoundException) {
-      return ((SliceAppend)(-1), ClassifyMissingConfigPath (path));
+      return (default, ClassifyMissingConfigPath (path));
     }
     catch (DirectoryNotFoundException) {
-      return ((SliceAppend)(-1), ClassifyMissingConfigPath (path));
+      return (default, ClassifyMissingConfigPath (path));
     }
     catch (PathTooLongException) {
-      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
+      return (default, CreateSliceError.ConfigPathInvalid);
     }
     catch (IOException) {
-      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
+      return (default, CreateSliceError.IoFailure);
     }
     catch (UnauthorizedAccessException) {
-      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
+      return (default, CreateSliceError.IoFailure);
     }
     catch (ArgumentException) {
-      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
+      return (default, CreateSliceError.ConfigPathInvalid);
     }
     catch (NotSupportedException) {
-      return ((SliceAppend)(-1), CreateSliceError.ConfigPathInvalid);
+      return (default, CreateSliceError.ConfigPathInvalid);
     }
     catch (SecurityException) {
-      return ((SliceAppend)(-1), CreateSliceError.IoFailure);
+      return (default, CreateSliceError.IoFailure);
     }
   }
 
@@ -106,14 +106,14 @@ public static class ConfigFile {
       parser.Feed (buffer[..read]);
 
       if (parser.Error is not CreateSliceError.None) {
-        return ((SliceAppend)(-1), parser.Error);
+        return (default, parser.Error);
       }
     }
 
     var error = parser.Finish ();
 
     if (error is not CreateSliceError.None) {
-      return ((SliceAppend)(-1), error);
+      return (default, error);
     }
 
     return (parser.Append, CreateSliceError.None);
@@ -170,7 +170,6 @@ public static class ConfigFile {
     private bool _in_value;
     private bool _is_append;
     private bool _append_seen;
-    private bool _has_append;
     private SliceAppend _append;
     private CreateSliceError _error;
 
@@ -181,16 +180,11 @@ public static class ConfigFile {
       this._in_value = false;
       this._is_append = false;
       this._append_seen = false;
-      this._has_append = false;
       this._append = default;
       this._error = CreateSliceError.None;
     }
 
-    public readonly SliceAppend Append
-      => this._has_append switch {
-        true => this._append,
-        false => (SliceAppend)(-1)
-      };
+    public readonly SliceAppend Append => this._append;
 
     public readonly CreateSliceError Error => this._error;
 
@@ -299,7 +293,6 @@ public static class ConfigFile {
         }
 
         this._append = append;
-        this._has_append = true;
       }
 
       this.EndLine ();

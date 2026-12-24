@@ -17,7 +17,7 @@ public readonly struct SliceFrontMatterFields () {
 
   public required DateTime Created { get; init; }
 
-  public SliceAppend Append { get; init; } = (SliceAppend)(-1);
+  public SliceAppend Append { get; init; }
 
   public DateTime Archived { get; init; }
 }
@@ -109,27 +109,7 @@ public static partial class SliceFrontMatter {
         return Failure (ReadSliceError.FileTooLarge);
       }
 
-      Span<byte> key_buffer = stackalloc byte[MaxKeyLength];
-      Span<byte> value_buffer = stackalloc byte[MaxIdentityLength];
-      Parser parser = new (key_buffer, value_buffer);
-      long offset = 0;
-
-      while (parser.Status is ParserStatus.NeedMore) {
-        int read = RandomAccess.Read (handle, buffer, offset);
-
-        if (read is 0) {
-          break;
-        }
-
-        offset += read;
-        parser.Feed (buffer[..read]);
-      }
-
-      if (parser.Status is ParserStatus.NeedMore) {
-        parser.Finish ();
-      }
-
-      return parser.ToLayout ();
+      return ReadFrontMatter (handle, buffer);
     }
     catch (FileNotFoundException) {
       return Failure (ClassifyMissingPath (path));

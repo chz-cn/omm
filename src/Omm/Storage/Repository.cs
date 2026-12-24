@@ -509,7 +509,7 @@ public readonly struct Repository (string root) {
     return this.CreateSliceCore (
       id,
       identity,
-      append == (SliceAppend)(-1) ? null : append
+      append == default ? null : append
     );
   }
 
@@ -876,7 +876,7 @@ public readonly struct Repository (string root) {
     }
 
     bool hasArchived = fields.Archived != default;
-    bool hasAppend = fields.Append != (SliceAppend)(-1);
+    bool hasAppend = fields.Append != default;
 
     if (hasArchived && hasAppend) {
       return new ReadSliceResult (ReadSliceError.ArchivedAppendPresent);

@@ -6,9 +6,9 @@ using System;
 namespace Omm.Slices;
 
 public enum SliceAppend {
-  None = 0,
-  Divider = 1,
-  Timestamp = 2,
+  None = 1,
+  Divider = 2,
+  Timestamp = 3,
 }
 
 public static class SliceAppendText {
