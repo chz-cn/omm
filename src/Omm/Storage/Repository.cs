@@ -2,12 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
-using System.Collections.Frozen;
-using System.Collections.Generic;
 using System.IO;
 using System.Security;
-using System.Text;
-using System.Threading;
 
 using Microsoft.Win32.SafeHandles;
 
@@ -15,7 +11,6 @@ using Omm.Configuration;
 using Omm.Format;
 using Omm.Paths;
 using Omm.Slices;
-using Omm.Yaml;
 
 using Dict = System.Collections.Frozen.FrozenDictionary<string, string>;
 
@@ -24,85 +19,42 @@ namespace Omm.Storage;
 public readonly struct Repository (string root) {
   private const string SourceDirectoryName = "src";
   private const string IdentitiesDirectoryName = "identities";
-  private const string MapFileName = "omm.map";
-  private const int MaxRepositoryIdLength = 50;
   private const int MaxIdentityLength = 64;
-  private const int LockMaxRetries = 3;
-  private const int LockBaseDelayMilliseconds = 10;
   private const int IoBufferSize = 64 * 1024;
-  private const int FrontMatterContentStart = 4;
-  private const int MapBufferSize = 4096;
-
-  private static readonly UTF8Encoding _strict_utf8 = new (false, true);
 
   public string Root { get; } = root;
 
-  public bool IsOpened => !string.IsNullOrEmpty (this.Root);
+  public static (Repository Repository, OpenRepositoryError Error)
+    TryOpen (string? path) {
+    string? full = PathRules.TryGetFullPath (path);
 
-  public static (Repository Repository, CreateRepositoryError Error)
-    Create (string? path) {
-    if (!PathRules.TryGetFullPath (path, out string full)) {
-      return (default, CreateRepositoryError.PathInvalid);
-    }
-
-    var entryStatus = PathRules.ProbeEntry (full);
-
-    if (entryStatus is PathEntryStatus.Directory or PathEntryStatus.File) {
-      return (default, CreateRepositoryError.PathAlreadyExists);
-    }
-
-    if (entryStatus is not PathEntryStatus.Missing) {
-      return (default, CreateRepositoryError.IoFailure);
+    if (full is null) {
+      return (default, OpenRepositoryError.InvalidPath);
     }
 
     try {
       _ = Directory.CreateDirectory (full);
     }
     catch (PathTooLongException) {
-      return (default, CreateRepositoryError.PathInvalid);
+      return (default, OpenRepositoryError.InvalidPath);
     }
     catch (ArgumentException) {
-      return (default, CreateRepositoryError.PathInvalid);
+      return (default, OpenRepositoryError.InvalidPath);
     }
     catch (NotSupportedException) {
-      return (default, CreateRepositoryError.PathInvalid);
+      return (default, OpenRepositoryError.InvalidPath);
     }
     catch (IOException) {
-      return (default, CreateRepositoryError.IoFailure);
+      return (default, OpenRepositoryError.IoFailure);
     }
     catch (UnauthorizedAccessException) {
-      return (default, CreateRepositoryError.IoFailure);
+      return (default, OpenRepositoryError.IoFailure);
     }
     catch (SecurityException) {
-      return (default, CreateRepositoryError.IoFailure);
+      return (default, OpenRepositoryError.IoFailure);
     }
 
-    return (new Repository (full), CreateRepositoryError.None);
-  }
-
-  public static OpenRepositoryError TryOpen (
-    string? path,
-    out Repository repository) {
-    repository = default;
-
-    if (!PathRules.TryGetFullPath (path, out string full)) {
-      return OpenRepositoryError.InvalidPath;
-    }
-
-    var entryStatus = PathRules.ProbeDirectory (
-      full, verifyAccess: true
-    );
-
-    if (entryStatus is PathEntryStatus.Missing) {
-      return OpenRepositoryError.RepositoryNotFound;
-    }
-
-    if (entryStatus is not PathEntryStatus.Directory) {
-      return OpenRepositoryError.IoFailure;
-    }
-
-    repository = new Repository (full);
-    return OpenRepositoryError.None;
+    return (new Repository (full), OpenRepositoryError.None);
   }
 
   public CreateSliceResult CreateSlice (string? identity)
@@ -115,18 +67,8 @@ public readonly struct Repository (string root) {
     => this.CreateSliceExplicit (identity, null, SliceId.New ());
 
   public ReadSliceResult ReadSlice (ReadOnlySpan<byte> uuid) {
-    if (!this.IsOpened) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
     var id = SliceId.TryParse (uuid);
@@ -139,18 +81,8 @@ public readonly struct Repository (string root) {
   }
 
   public ReadSliceResult ReadSlice (SliceId id) {
-    if (!this.IsOpened) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
     if (!id.IsValid) {
@@ -161,18 +93,8 @@ public readonly struct Repository (string root) {
   }
 
   public ReadSliceResult ReadSliceLarge (ReadOnlySpan<byte> uuid) {
-    if (!this.IsOpened) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
     var id = SliceId.TryParse (uuid);
@@ -185,18 +107,8 @@ public readonly struct Repository (string root) {
   }
 
   public ReadSliceResult ReadSliceLarge (SliceId id) {
-    if (!this.IsOpened) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
     if (!id.IsValid) {
@@ -208,18 +120,8 @@ public readonly struct Repository (string root) {
 
   public AppendSliceError Append (
     ReadOnlySpan<byte> uuid, string? writer, ReadOnlySpan<byte> content) {
-    if (!this.IsOpened) {
-      return AppendSliceError.RepositoryNotOpened;
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return AppendSliceError.RepositoryNotFound;
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return AppendSliceError.IoFailure;
     }
 
     var id = SliceId.TryParse (uuid);
@@ -233,18 +135,8 @@ public readonly struct Repository (string root) {
 
   public AppendSliceError Append (
     SliceId id, string? writer, ReadOnlySpan<byte> content) {
-    if (!this.IsOpened) {
-      return AppendSliceError.RepositoryNotOpened;
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return AppendSliceError.RepositoryNotFound;
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return AppendSliceError.IoFailure;
     }
 
     if (!id.IsValid) {
@@ -255,18 +147,8 @@ public readonly struct Repository (string root) {
   }
 
   public ArchiveSliceError Archive (ReadOnlySpan<byte> uuid) {
-    if (!this.IsOpened) {
-      return ArchiveSliceError.RepositoryNotOpened;
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return ArchiveSliceError.RepositoryNotFound;
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return ArchiveSliceError.IoFailure;
     }
 
     var id = SliceId.TryParse (uuid);
@@ -279,18 +161,8 @@ public readonly struct Repository (string root) {
   }
 
   public ArchiveSliceError Archive (SliceId id) {
-    if (!this.IsOpened) {
-      return ArchiveSliceError.RepositoryNotOpened;
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return ArchiveSliceError.RepositoryNotFound;
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return ArchiveSliceError.IoFailure;
     }
 
     if (!id.IsValid) {
@@ -301,104 +173,18 @@ public readonly struct Repository (string root) {
   }
 
   public (Dict Entries, ReadMapError Error)
-    ReadMap () {
-    if (!this.IsOpened) {
-      return (null!, ReadMapError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
-      return (null!, ReadMapError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return (null!, ReadMapError.IoFailure);
-    }
-
-    string mapPath = Path.Combine (this.Root, MapFileName);
-
-    try {
-      using FileStream stream = new (
-        mapPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
-      );
-
-      return ParseMapStream (stream);
-    }
-    catch (FileNotFoundException) {
-      return (null!, ClassifyMissingMapPath (mapPath));
-    }
-    catch (DirectoryNotFoundException) {
-      return (null!, ClassifyMissingMapPath (mapPath));
-    }
-    catch (PathTooLongException) {
-      return (null!, ReadMapError.IoFailure);
-    }
-    catch (IOException) {
-      return (null!, ReadMapError.IoFailure);
-    }
-    catch (UnauthorizedAccessException) {
-      return (null!, ReadMapError.IoFailure);
-    }
-    catch (ArgumentException) {
-      return (null!, ReadMapError.IoFailure);
-    }
-    catch (NotSupportedException) {
-      return (null!, ReadMapError.IoFailure);
-    }
-    catch (SecurityException) {
-      return (null!, ReadMapError.IoFailure);
-    }
-  }
+    ReadMap ()
+    => Link.ReadMap (this.Root);
 
   public (string MapInfo, ReadMapError Error) GetMapInfo (
-    string? repositoryId) {
-    if (!this.IsOpened) {
-      return ("", ReadMapError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
-      return ("", ReadMapError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return ("", ReadMapError.IoFailure);
-    }
-
-    if (repositoryId is null || !IsValidRepositoryId (repositoryId)) {
-      return ("", ReadMapError.RepositoryIdInvalid);
-    }
-
-    var (entries, mapError) = this.ReadMap ();
-
-    if (mapError is not ReadMapError.None) {
-      return ("", mapError);
-    }
-
-    if (!entries.TryGetValue (repositoryId, out string? mapInfo)) {
-      return ("", ReadMapError.RepositoryIdNotFound);
-    }
-
-    return (mapInfo, ReadMapError.None);
-  }
+    string? repositoryId)
+    => Link.GetMapInfo (this.Root, repositoryId);
 
   public static (string Link, GenerateLinkError Error) GenerateLink (
-    string? repository_id, SliceId id) {
-    if (repository_id is null || !IsValidRepositoryId (repository_id)) {
-      return ("", GenerateLinkError.RepositoryIdInvalid);
-    }
+    string? repository_id, SliceId id)
+    => Link.Generate (repository_id, id);
 
-    if (!id.IsValid) {
-      return ("", GenerateLinkError.InvalidUuid);
-    }
-
-    return (BuildLink (repository_id, id), GenerateLinkError.None);
-  }
-
-  public override string ToString ()
-    => this.IsOpened ? this.Root : "{unbound}";
+  public override string ToString () => this.Root;
 
   private CreateSliceResult CreateSliceWithConfig (
     string? identity, SliceId id) {
@@ -487,7 +273,7 @@ public readonly struct Repository (string root) {
     }
 
     string lockPath = path + ".lock";
-    var lockResult = this.AcquireLock (lockPath);
+    var lockResult = Atomic.Acquire (lockPath);
 
     if (lockResult is LockResult.Busy) {
       return new CreateSliceResult (CreateSliceError.LockTimeout);
@@ -498,22 +284,12 @@ public readonly struct Repository (string root) {
     }
 
     try {
-      var targetStatus = PathRules.ProbeEntry (path);
-
-      if (targetStatus is PathEntryStatus.File or PathEntryStatus.Directory) {
-        return new CreateSliceResult (CreateSliceError.SliceAlreadyExists);
-      }
-
-      if (targetStatus is not PathEntryStatus.Missing) {
-        return new CreateSliceResult (CreateSliceError.IoFailure);
-      }
-
       var created = Timestamp.Now ();
       var meta = append is SliceAppend value
         ? new SliceMeta (id, identity, created, value)
         : new SliceMeta (id, identity, created);
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
-      var writeResult = this.WriteAtomicFile (
+      var writeResult = Atomic.Write (
         path,
         false,
         AtomicWriteKind.Create,
@@ -538,15 +314,22 @@ public readonly struct Repository (string root) {
       return new CreateSliceResult (meta, exposedPath);
     }
     finally {
-      ReleaseLock (lockPath);
+      Atomic.Release (lockPath);
     }
   }
 
   private ReadSliceResult ReadSliceCore (SliceId id, bool largeFile) {
     string path = this.GetSlicePath (id);
+    var (handle, openError) = OpenSliceFile (path);
+
+    if (handle is null) {
+      return new ReadSliceResult (openError);
+    }
+
+    using var owned = handle;
     var layout = largeFile
-      ? SliceFrontMatter.ReadLargeFileLayout (path)
-      : SliceFrontMatter.ReadFileLayout (path);
+      ? SliceFrontMatter.ReadLargeFileLayout (handle)
+      : SliceFrontMatter.ReadFileLayout (handle);
 
     if (layout.Error is not ReadSliceError.None) {
       return new ReadSliceResult (layout.Error);
@@ -566,24 +349,12 @@ public readonly struct Repository (string root) {
     string path = this.GetSlicePath (id);
     string? directory = Path.GetDirectoryName (path);
 
-    if (directory is null) {
-      return AppendSliceError.IoFailure;
-    }
-
-    var directoryStatus = PathRules.ProbeDirectory (
-      directory, verifyAccess: true
-    );
-
-    if (directoryStatus is PathEntryStatus.Missing) {
+    if (directory is null || !Directory.Exists (directory)) {
       return AppendSliceError.SliceNotFound;
     }
 
-    if (directoryStatus is not PathEntryStatus.Directory) {
-      return AppendSliceError.IoFailure;
-    }
-
     string lockPath = path + ".lock";
-    var lockResult = this.AcquireLock (lockPath);
+    var lockResult = Atomic.Acquire (lockPath);
 
     if (lockResult is LockResult.Busy) {
       return AppendSliceError.LockTimeout;
@@ -594,9 +365,16 @@ public readonly struct Repository (string root) {
     }
 
     try {
+      var (handle, openError) = OpenSliceFile (path);
+
+      if (handle is null) {
+        return MapAppendValidationError (openError);
+      }
+
+      using var owned = handle;
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
       var layout =
-        SliceFrontMatter.ReadLargeFileLayout (path, buffer);
+        SliceFrontMatter.ReadLargeFileLayout (handle, buffer);
       var fields = layout.Fields;
       var parseError = layout.Error;
 
@@ -628,7 +406,7 @@ public readonly struct Repository (string root) {
         ? Timestamp.Now ()
         : default;
 
-      var writeResult = this.WriteAtomicFile (
+      var writeResult = Atomic.Write (
         path,
         true,
         AtomicWriteKind.Append,
@@ -647,7 +425,7 @@ public readonly struct Repository (string root) {
       return AppendSliceError.None;
     }
     finally {
-      ReleaseLock (lockPath);
+      Atomic.Release (lockPath);
     }
   }
 
@@ -655,24 +433,12 @@ public readonly struct Repository (string root) {
     string path = this.GetSlicePath (id);
     string? directory = Path.GetDirectoryName (path);
 
-    if (directory is null) {
-      return ArchiveSliceError.IoFailure;
-    }
-
-    var directoryStatus = PathRules.ProbeDirectory (
-      directory, verifyAccess: true
-    );
-
-    if (directoryStatus is PathEntryStatus.Missing) {
+    if (directory is null || !Directory.Exists (directory)) {
       return ArchiveSliceError.SliceNotFound;
     }
 
-    if (directoryStatus is not PathEntryStatus.Directory) {
-      return ArchiveSliceError.IoFailure;
-    }
-
     string lockPath = path + ".lock";
-    var lockResult = this.AcquireLock (lockPath);
+    var lockResult = Atomic.Acquire (lockPath);
 
     if (lockResult is LockResult.Busy) {
       return ArchiveSliceError.LockTimeout;
@@ -683,9 +449,15 @@ public readonly struct Repository (string root) {
     }
 
     try {
+      var (handle, openError) = OpenSliceFile (path);
+
+      if (handle is null) {
+        return MapArchiveValidationError (openError);
+      }
+
+      using var owned = handle;
       byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
-      var layout =
-        SliceFrontMatter.ReadLargeFileLayout (path, buffer);
+      var layout = SliceFrontMatter.ReadLargeFileLayout (handle, buffer);
       var parseError = layout.Error;
 
       if (parseError is ReadSliceError.SliceNotFound) {
@@ -713,7 +485,7 @@ public readonly struct Repository (string root) {
         meta.Created,
         Timestamp.Now ()
       );
-      var writeResult = this.WriteAtomicFile (
+      var writeResult = Atomic.Write (
         path,
         true,
         AtomicWriteKind.Archive,
@@ -732,23 +504,13 @@ public readonly struct Repository (string root) {
       return ArchiveSliceError.None;
     }
     finally {
-      ReleaseLock (lockPath);
+      Atomic.Release (lockPath);
     }
   }
 
   private CreateSliceError CheckCreatePreconditions (SliceId id) {
-    if (!this.IsOpened) {
-      return CreateSliceError.RepositoryNotOpened;
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
+    if (!Directory.Exists (this.Root)) {
       return CreateSliceError.RepositoryNotFound;
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return CreateSliceError.IoFailure;
     }
 
     if (!id.IsValid) {
@@ -841,275 +603,6 @@ public readonly struct Repository (string root) {
     );
   }
 
-  private static bool TryWriteAppendContent (
-    SafeFileHandle destination,
-    ref long position,
-    Span<byte> buffer,
-    SliceAppend append,
-    DateTime timestamp,
-    ReadOnlySpan<byte> content
-  ) {
-    WriteLiteral (destination, ref position, "\n\n"u8);
-    WriteBytes (destination, ref position, buffer, content);
-
-    switch (append) {
-      case SliceAppend.None:
-        return true;
-      case SliceAppend.Divider:
-        WriteLiteral (destination, ref position, "\n\n---"u8);
-        return true;
-      case SliceAppend.Timestamp:
-        Span<byte> timestamp_bytes = stackalloc byte[20];
-
-        if (Timestamp.TryFormatTo (timestamp, timestamp_bytes) is 0) {
-          return false;
-        }
-
-        WriteLiteral (destination, ref position, "\n\n> "u8);
-        WriteLiteral (destination, ref position, timestamp_bytes);
-        WriteLiteral (destination, ref position, "\n\n---"u8);
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  private static void WriteLiteral (
-    SafeFileHandle destination,
-    ref long position,
-    ReadOnlySpan<byte> data
-  ) {
-    RandomAccess.Write (destination, data, position);
-    position += data.Length;
-  }
-
-  private static bool TryWriteHeader (
-    SafeFileHandle destination,
-    ref long position,
-    Span<byte> buffer,
-    SliceMeta meta
-  ) {
-    int written = meta.TryFormatTo (buffer);
-
-    if (written is 0) {
-      return false;
-    }
-
-    RandomAccess.Write (destination, buffer[..written], position);
-    position += written;
-    return true;
-  }
-
-  private static bool TryWriteHeader (
-    SafeFileHandle destination,
-    ref long position,
-    Span<byte> buffer,
-    ArchivedSliceMeta meta
-  ) {
-    int written = meta.TryFormatTo (buffer);
-
-    if (written is 0) {
-      return false;
-    }
-
-    RandomAccess.Write (destination, buffer[..written], position);
-    position += written;
-    return true;
-  }
-
-  private static void WriteBytes (
-    SafeFileHandle destination,
-    ref long position,
-    Span<byte> buffer,
-    ReadOnlySpan<byte> data
-  ) {
-    while (!data.IsEmpty) {
-      int count = Math.Min (data.Length, buffer.Length);
-      data[..count].CopyTo (buffer);
-      RandomAccess.Write (destination, buffer[..count], position);
-      position += count;
-      data = data[count..];
-    }
-  }
-
-  private static string CreateFileToken () {
-    Span<char> chars = stackalloc char[32];
-    _ = Guid.NewGuid ().TryFormat (chars, out int written, "N");
-
-    return new string (chars[..written]);
-  }
-
-  private static bool TryCopyRange (
-    SafeFileHandle source,
-    long sourceLength,
-    SafeFileHandle destination,
-    ref long position,
-    long start,
-    long length,
-    Span<byte> buffer
-  ) {
-    if (start < 0 || length < 0 || start > sourceLength - length) {
-      return false;
-    }
-
-    long readPosition = start;
-    long remaining = length;
-
-    while (remaining > 0) {
-      int wanted = (int)Math.Min (remaining, buffer.Length);
-      int read = RandomAccess.Read (
-        source, buffer[..wanted], readPosition
-      );
-
-      if (read is 0) {
-        return false;
-      }
-
-      RandomAccess.Write (destination, buffer[..read], position);
-      readPosition += read;
-      position += read;
-      remaining -= read;
-    }
-
-    return true;
-  }
-
-  private static bool TryCopyExistingFile (
-    string path,
-    SafeFileHandle destination,
-    ref long position,
-    Span<byte> buffer
-  ) {
-    using var source = File.OpenHandle (
-      path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
-    );
-    long sourceLength = RandomAccess.GetLength (source);
-
-    return TryCopyRange (
-      source, sourceLength, destination, ref position,
-      0, sourceLength, buffer
-    );
-  }
-
-  private static bool TryWriteArchiveContent (
-    string sourcePath,
-    SafeFileHandle destination,
-    ref long position,
-    ArchivedSliceMeta meta,
-    SliceFrontMatterLayout layout,
-    Span<byte> buffer
-  ) {
-    if (!TryWriteHeader (destination, ref position, buffer, meta)) {
-      return false;
-    }
-
-    using var source = File.OpenHandle (
-      sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
-    );
-    long sourceLength = RandomAccess.GetLength (source);
-
-    if (!TryCopyUncoveredFrontMatter (
-      source, sourceLength, destination, ref position, layout, buffer
-    )) {
-      return false;
-    }
-
-    WriteLiteral (destination, ref position, "---"u8);
-    return TryCopyRange (
-      source,
-      sourceLength,
-      destination,
-      ref position,
-      layout.BodyStart,
-      sourceLength - (long)layout.BodyStart,
-      buffer
-    );
-  }
-
-  private static bool TryCopyUncoveredFrontMatter (
-    SafeFileHandle source,
-    long sourceLength,
-    SafeFileHandle destination,
-    ref long position,
-    SliceFrontMatterLayout layout,
-    Span<byte> buffer
-  ) {
-    Span<uint> starts = stackalloc uint[4];
-    Span<uint> ends = stackalloc uint[4];
-    int count = 0;
-
-    AddLineRange (layout.Lines.Identity, starts, ends, ref count);
-    AddLineRange (layout.Lines.Created, starts, ends, ref count);
-    AddLineRange (layout.Lines.Append, starts, ends, ref count);
-    AddLineRange (layout.Lines.Archived, starts, ends, ref count);
-
-    for (int index = 1; index < count; index++) {
-      uint start = starts[index];
-      uint end = ends[index];
-      int target = index - 1;
-
-      while (target >= 0 && starts[target] > start) {
-        starts[target + 1] = starts[target];
-        ends[target + 1] = ends[target];
-        target--;
-      }
-
-      starts[target + 1] = start;
-      ends[target + 1] = end;
-    }
-
-    long cursor = FrontMatterContentStart;
-    long contentEnd = layout.ContentEnd;
-
-    for (int index = 0; index < count; index++) {
-      long start = starts[index];
-      long end = ends[index];
-
-      if (start > cursor && !TryCopyRange (
-        source, sourceLength, destination, ref position,
-        cursor, start - cursor, buffer
-      )) {
-        return false;
-      }
-
-      if (end > cursor) {
-        cursor = end;
-      }
-    }
-
-    if (cursor < contentEnd) {
-      return TryCopyRange (
-        source, sourceLength, destination, ref position,
-        cursor, contentEnd - cursor, buffer
-      );
-    }
-
-    return true;
-  }
-
-  private static void AddLineRange (
-    LineRange line,
-    Span<uint> starts,
-    Span<uint> ends,
-    ref int count
-  ) {
-    if (line.IsEmpty) {
-      return;
-    }
-
-    starts[count] = line.Start;
-    ends[count] = line.End;
-    count++;
-  }
-
-  private static string BuildLink (string repository_id, SliceId id) {
-    Span<char> chars = stackalloc char[36];
-
-    _ = id.TryFormat (chars);
-
-    return $"omm://{repository_id}/s/{chars}";
-  }
-
   private static bool IsDefinedAppend (SliceAppend append)
     => append is SliceAppend.None
       or SliceAppend.Divider
@@ -1126,22 +619,6 @@ public readonly struct Repository (string root) {
     foreach (char value in identity) {
       if (value is not ((>= 'a' and <= 'z') or '-'
         or '.')) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private static bool IsValidRepositoryId (string id) {
-    if (string.IsNullOrEmpty (id) || id.Length > MaxRepositoryIdLength) {
-      return false;
-    }
-
-    foreach (char value in id) {
-      if (value is not ((>= 'a' and <= 'z') or '-'
-        or '.'
-        or ':')) {
         return false;
       }
     }
@@ -1167,10 +644,7 @@ public readonly struct Repository (string root) {
       }
     }
     catch (DirectoryNotFoundException) {
-      return PathRules.ClassifyNotFound (identities)
-        is PathEntryStatus.Missing
-        ? WriterLookupResult.IdentitiesMissing
-        : WriterLookupResult.IoFailure;
+      return WriterLookupResult.IdentitiesMissing;
     }
     catch (PathTooLongException) {
       return WriterLookupResult.IoFailure;
@@ -1207,478 +681,45 @@ public readonly struct Repository (string root) {
     );
   }
 
-  private static (Dict Entries, ReadMapError Error)
-    ParseMapStream (FileStream stream) {
-    var decoder = _strict_utf8.GetDecoder ();
-    Span<byte> bytes = stackalloc byte[MapBufferSize];
-    Span<char> chars = stackalloc char[MapBufferSize];
-    StringBuilder line = new ();
-    Dictionary<string, string> entries = new (
-      StringComparer.Ordinal
-    );
-    bool isFirstChar = true;
-    int read;
-
-    while ((read = stream.Read (bytes)) > 0) {
-      int charCount;
-
-      try {
-        charCount = decoder.GetChars (bytes[..read], chars, false);
-      }
-      catch (DecoderFallbackException) {
-        return (null!, ReadMapError.MapMalformed);
-      }
-
-      for (int index = 0; index < charCount; index++) {
-        char value = chars[index];
-
-        if (isFirstChar) {
-          isFirstChar = false;
-
-          if (value is '\uFEFF') {
-            return (null!, ReadMapError.MapMalformed);
-          }
-        }
-
-        if (value is '\r') {
-          return (null!, ReadMapError.MapMalformed);
-        }
-
-        if (value is '\n') {
-          var lineError = AddMapLine (line, entries);
-
-          if (lineError is not ReadMapError.None) {
-            return (null!, lineError);
-          }
-
-          line.Clear ();
-          continue;
-        }
-
-        line.Append (value);
-      }
-    }
-
+  private static (SafeFileHandle? Handle, ReadSliceError Error)
+    OpenSliceFile (string path) {
     try {
-      int tail = decoder.GetChars (
-        ReadOnlySpan<byte>.Empty, chars, true
+      return (
+        File.OpenHandle (
+          path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+        ),
+        ReadSliceError.None
       );
-
-      for (int index = 0; index < tail; index++) {
-        char value = chars[index];
-
-        if (value is '\r') {
-          return (null!, ReadMapError.MapMalformed);
-        }
-
-        if (value is '\n') {
-          var lineError = AddMapLine (line, entries);
-
-          if (lineError is not ReadMapError.None) {
-            return (null!, lineError);
-          }
-
-          line.Clear ();
-          continue;
-        }
-
-        line.Append (value);
-      }
-    }
-    catch (DecoderFallbackException) {
-      return (null!, ReadMapError.MapMalformed);
-    }
-
-    if (line.Length > 0) {
-      var lineError = AddMapLine (line, entries);
-
-      if (lineError is not ReadMapError.None) {
-        return (null!, lineError);
-      }
-    }
-
-    return (
-      entries.ToFrozenDictionary (StringComparer.Ordinal),
-      ReadMapError.None
-    );
-  }
-
-  private static ReadMapError AddMapLine (
-    StringBuilder line, Dictionary<string, string> entries) {
-    if (line.Length is 0) {
-      return ReadMapError.None;
-    }
-
-    if (line[^1] is ' ') {
-      return ReadMapError.MapMalformed;
-    }
-
-    int separator = -1;
-
-    for (int index = 0; index < line.Length; index++) {
-      if (line[index] is ' ') {
-        separator = index;
-        break;
-      }
-    }
-
-    if (separator <= 0 || separator == line.Length - 1) {
-      return ReadMapError.MapMalformed;
-    }
-
-    string id = line.ToString (0, separator);
-
-    if (!IsValidRepositoryId (id)) {
-      return ReadMapError.RepositoryIdInvalid;
-    }
-
-    string mapInfo = line.ToString (
-      separator + 1, line.Length - separator - 1
-    );
-
-    return entries.TryAdd (id, mapInfo)
-      ? ReadMapError.None
-      : ReadMapError.DuplicateRepositoryId;
-  }
-
-  private static ReadMapError ClassifyMissingMapPath (string path)
-    => PathRules.ClassifyNotFound (path)
-      is PathEntryStatus.Missing
-        ? ReadMapError.MapNotFound
-        : ReadMapError.IoFailure;
-
-  private LockResult AcquireLock (string lockPath) {
-    for (int attempt = 0; attempt <= LockMaxRetries; attempt++) {
-      try {
-        using var stream = new FileStream (
-          lockPath,
-          FileMode.CreateNew,
-          FileAccess.Write,
-          FileShare.None
-        );
-
-        return LockResult.Acquired;
-      }
-      catch (UnauthorizedAccessException) {
-        return LockResult.IoFailure;
-      }
-      catch (IOException exception) when (
-        this.IsLockContention (lockPath, exception)) {
-        if (!WaitBeforeLockRetry (attempt)) {
-          return LockResult.Busy;
-        }
-      }
-      catch (IOException) {
-        return LockResult.IoFailure;
-      }
-      catch (ArgumentException) {
-        return LockResult.IoFailure;
-      }
-      catch (NotSupportedException) {
-        return LockResult.IoFailure;
-      }
-      catch (SecurityException) {
-        return LockResult.IoFailure;
-      }
-    }
-
-    return LockResult.Busy;
-  }
-
-  private bool IsLockContention (
-    string lockPath, IOException exception) {
-    int code = exception.HResult & 0xFFFF;
-    bool isContentionCode = OperatingSystem.IsWindows ()
-      ? code is 0x20 or 0x21 or 0x50 or 0xB7
-      : code is 0x11;
-
-    if (!isContentionCode) {
-      return false;
-    }
-
-    if (OperatingSystem.IsWindows () && code is (0x20 or 0x21)) {
-      return true;
-    }
-
-    try {
-      var attributes = File.GetAttributes (lockPath);
-
-      if ((attributes & FileAttributes.Directory) != 0) {
-        return false;
-      }
     }
     catch (FileNotFoundException) {
-      // The lock file existed when creation failed and is now gone.
+      return (null, ReadSliceError.SliceNotFound);
     }
     catch (DirectoryNotFoundException) {
-      return false;
-    }
-    catch (UnauthorizedAccessException) {
-      return false;
+      return (null, ReadSliceError.SliceNotFound);
     }
     catch (PathTooLongException) {
-      return false;
+      return (null, ReadSliceError.IoFailure);
     }
     catch (IOException) {
-      return false;
-    }
-    catch (ArgumentException) {
-      return false;
-    }
-    catch (NotSupportedException) {
-      return false;
-    }
-    catch (SecurityException) {
-      return false;
-    }
-
-    return CanCreateInDirectory (lockPath);
-  }
-
-  private static bool CanCreateInDirectory (string path) {
-    string directory = Path.GetDirectoryName (path) ?? "";
-    string probePath = Path.Combine (
-      directory, ".omm-lock-probe-" + CreateFileToken ()
-    );
-
-    try {
-      using var probe = new FileStream (
-        probePath, FileMode.CreateNew, FileAccess.Write, FileShare.None
-      );
-
-      return true;
-    }
-    catch (PathTooLongException) {
-      return false;
-    }
-    catch (IOException) {
-      return false;
+      return (null, ReadSliceError.IoFailure);
     }
     catch (UnauthorizedAccessException) {
-      return false;
+      return (null, ReadSliceError.IoFailure);
     }
     catch (ArgumentException) {
-      return false;
+      return (null, ReadSliceError.IoFailure);
     }
     catch (NotSupportedException) {
-      return false;
+      return (null, ReadSliceError.IoFailure);
     }
     catch (SecurityException) {
-      return false;
-    }
-    finally {
-      try {
-        File.Delete (probePath);
-      }
-      catch (IOException) {
-        // Best effort cleanup of the contention probe.
-      }
-      catch (UnauthorizedAccessException) {
-        // Best effort cleanup of the contention probe.
-      }
-      catch (ArgumentException) {
-        // Best effort cleanup of the contention probe.
-      }
-      catch (NotSupportedException) {
-        // Best effort cleanup of the contention probe.
-      }
-      catch (SecurityException) {
-        // Best effort cleanup of the contention probe.
-      }
+      return (null, ReadSliceError.IoFailure);
     }
   }
-
-  private static bool WaitBeforeLockRetry (int attempt) {
-    if (attempt >= LockMaxRetries) {
-      return false;
-    }
-
-    TimeSpan delay = TimeSpan.FromMilliseconds (
-      LockBaseDelayMilliseconds * (1 << attempt)
-    );
-
-    Thread.Sleep (delay);
-    return true;
-  }
-
-  private static void ReleaseLock (string lockPath) {
-    try {
-      File.Delete (lockPath);
-    }
-    catch (IOException) {
-      // A failed release leaves the lock for manual removal.
-    }
-    catch (UnauthorizedAccessException) {
-      // A failed release leaves the lock for manual removal.
-    }
-    catch (ArgumentException) {
-      // A failed release leaves the lock for manual removal.
-    }
-    catch (NotSupportedException) {
-      // A failed release leaves the lock for manual removal.
-    }
-    catch (SecurityException) {
-      // A failed release leaves the lock for manual removal.
-    }
-  }
-
-  private static bool EntryExists (string path)
-    => PathRules.ProbeEntry (path)
-      is PathEntryStatus.File or PathEntryStatus.Directory;
-
-  private AtomicWriteResult WriteAtomicFile (
-    string targetPath,
-    bool overwrite,
-    AtomicWriteKind kind,
-    SliceMeta meta,
-    ArchivedSliceMeta archivedMeta,
-    DateTime timestamp,
-    ReadOnlySpan<byte> content,
-    SliceFrontMatterLayout layout,
-    byte[] buffer
-  ) {
-    string? tempPath = null;
-
-    try {
-      string directory = Path.GetDirectoryName (targetPath) ?? "";
-      string temp = Path.Combine (
-        directory,
-        "." + Path.GetFileName (targetPath) + "."
-          + CreateFileToken () + ".tmp"
-      );
-
-      tempPath = temp;
-
-      using (var destination = File.OpenHandle (
-        temp, FileMode.CreateNew, FileAccess.Write, FileShare.None
-      )) {
-        long position = 0;
-
-        switch (kind) {
-          case AtomicWriteKind.Create:
-            if (!TryWriteHeader (destination, ref position, buffer, meta)) {
-              return AtomicWriteResult.IoFailure;
-            }
-
-            WriteLiteral (destination, ref position, "---"u8);
-            break;
-          case AtomicWriteKind.Append:
-            if (meta.Append is not SliceAppend append) {
-              return AtomicWriteResult.IoFailure;
-            }
-
-            if (!TryCopyExistingFile (
-              targetPath, destination, ref position, buffer
-            )) {
-              return AtomicWriteResult.IoFailure;
-            }
-
-            if (!TryWriteAppendContent (
-              destination,
-              ref position,
-              buffer,
-              append,
-              timestamp,
-              content
-            )) {
-              return AtomicWriteResult.IoFailure;
-            }
-
-            break;
-          case AtomicWriteKind.Archive:
-            if (!TryWriteArchiveContent (
-              targetPath,
-              destination,
-              ref position,
-              archivedMeta,
-              layout,
-              buffer
-            )) {
-              return AtomicWriteResult.IoFailure;
-            }
-
-            break;
-          default:
-            return AtomicWriteResult.IoFailure;
-        }
-
-        RandomAccess.FlushToDisk (destination);
-      }
-
-      try {
-        File.Move (temp, targetPath, overwrite);
-      }
-      catch (IOException) when (
-        !overwrite && EntryExists (targetPath)) {
-        return AtomicWriteResult.AlreadyExists;
-      }
-      catch (UnauthorizedAccessException) when (
-        !overwrite && EntryExists (targetPath)) {
-        return AtomicWriteResult.AlreadyExists;
-      }
-
-      tempPath = null;
-      return AtomicWriteResult.Success;
-    }
-    catch (PathTooLongException) {
-      return AtomicWriteResult.IoFailure;
-    }
-    catch (IOException) {
-      return AtomicWriteResult.IoFailure;
-    }
-    catch (UnauthorizedAccessException) {
-      return AtomicWriteResult.IoFailure;
-    }
-    catch (ArgumentException) {
-      return AtomicWriteResult.IoFailure;
-    }
-    catch (NotSupportedException) {
-      return AtomicWriteResult.IoFailure;
-    }
-    catch (SecurityException) {
-      return AtomicWriteResult.IoFailure;
-    }
-    finally {
-      if (tempPath is not null) {
-        try {
-          File.Delete (tempPath);
-        }
-        catch (IOException) {
-          // Best effort cleanup; the target file is never modified.
-        }
-        catch (UnauthorizedAccessException) {
-          // Best effort cleanup; the target file is never modified.
-        }
-        catch (ArgumentException) {
-          // Best effort cleanup; the target file is never modified.
-        }
-        catch (NotSupportedException) {
-          // Best effort cleanup; the target file is never modified.
-        }
-        catch (SecurityException) {
-          // Best effort cleanup; the target file is never modified.
-        }
-      }
-    }
-  }
-
-  private RepositoryRootStatus GetRootStatus ()
-    => PathRules.ProbeDirectory (
-      this.Root, verifyAccess: true
-    ) switch {
-      PathEntryStatus.Directory => RepositoryRootStatus.Ok,
-      PathEntryStatus.Missing => RepositoryRootStatus.Missing,
-      PathEntryStatus.File => RepositoryRootStatus.IoFailure,
-      PathEntryStatus.InvalidComponent => RepositoryRootStatus.IoFailure,
-      PathEntryStatus.IoFailure => RepositoryRootStatus.IoFailure,
-      _ => RepositoryRootStatus.IoFailure,
-    };
 
   private static AppendSliceError MapAppendValidationError (
     ReadSliceError error) => error switch {
       ReadSliceError.None => AppendSliceError.None,
-      ReadSliceError.RepositoryNotOpened =>
-        AppendSliceError.RepositoryNotOpened,
       ReadSliceError.RepositoryNotFound =>
         AppendSliceError.RepositoryNotFound,
       ReadSliceError.InvalidUuid => AppendSliceError.InvalidUuid,
@@ -1708,8 +749,6 @@ public readonly struct Repository (string root) {
   private static ArchiveSliceError MapArchiveValidationError
     (ReadSliceError error) => error switch {
       ReadSliceError.None => ArchiveSliceError.None,
-      ReadSliceError.RepositoryNotOpened =>
-        ArchiveSliceError.RepositoryNotOpened,
       ReadSliceError.RepositoryNotFound =>
         ArchiveSliceError.RepositoryNotFound,
       ReadSliceError.InvalidUuid => ArchiveSliceError.InvalidUuid,
@@ -1736,34 +775,10 @@ public readonly struct Repository (string root) {
       _ => ArchiveSliceError.IoFailure,
     };
 
-  private enum RepositoryRootStatus {
-    Ok = 0,
-    Missing = 1,
-    IoFailure = 2,
-  }
-
   private enum WriterLookupResult {
     Defined = 0,
     NotDefined = 1,
     IdentitiesMissing = 2,
     IoFailure = 3,
-  }
-
-  private enum AtomicWriteKind {
-    Create = 0,
-    Append = 1,
-    Archive = 2,
-  }
-
-  private enum LockResult {
-    Acquired = 0,
-    Busy = 1,
-    IoFailure = 2,
-  }
-
-  private enum AtomicWriteResult {
-    Success = 0,
-    AlreadyExists = 1,
-    IoFailure = 2,
   }
 }

@@ -4,9 +4,9 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Security;
 
-using Omm.Paths;
+using Microsoft.Win32.SafeHandles;
+
 using Omm.Slices;
 using Omm.Yaml;
 
@@ -36,6 +36,7 @@ public readonly struct SliceFrontMatterLayout {
   public SliceFrontMatterLayout (uint body_start, uint content_end) {
     this.BodyStart = body_start;
     this.ContentEnd = content_end;
+    this.Error = ReadSliceError.None;
   }
 
   [SetsRequiredMembers]
@@ -62,8 +63,8 @@ public static partial class SliceFrontMatter {
   public static (
     SliceFrontMatterFields Fields,
     ReadSliceError Error
-  ) ReadFile (string path)
-    => ReadFileLayout (path) switch {
+  ) ReadFile (SafeFileHandle handle)
+    => ReadFileLayout (handle) switch {
       {
         Error: ReadSliceError.None,
         Fields: var fields
@@ -71,77 +72,41 @@ public static partial class SliceFrontMatter {
       { Error: var err } => (default, err),
     };
 
-  public static SliceFrontMatterLayout ReadFileLayout (string path) {
+  public static SliceFrontMatterLayout ReadFileLayout (
+    SafeFileHandle handle) {
     Span<byte> buffer = stackalloc byte[ReadBufferSize];
 
-    return ReadFileLayout (path, buffer);
+    return ReadFileLayout (handle, buffer);
   }
 
   public static SliceFrontMatterLayout ReadFileLayout (
-    string path, Span<byte> buffer)
-    => ReadFileLayoutCore (path, buffer, false);
+    SafeFileHandle handle, Span<byte> buffer)
+    => ReadFileLayoutCore (handle, buffer, false);
 
-  public static SliceFrontMatterLayout ReadLargeFileLayout (string path) {
+  public static SliceFrontMatterLayout ReadLargeFileLayout (
+    SafeFileHandle handle) {
     Span<byte> buffer = stackalloc byte[ReadBufferSize];
 
-    return ReadLargeFileLayout (path, buffer);
+    return ReadLargeFileLayout (handle, buffer);
   }
 
   public static SliceFrontMatterLayout ReadLargeFileLayout (
-    string path, Span<byte> buffer)
-    => ReadFileLayoutCore (path, buffer, true);
+    SafeFileHandle handle, Span<byte> buffer)
+    => ReadFileLayoutCore (handle, buffer, true);
 
   private static SliceFrontMatterLayout ReadFileLayoutCore (
-    string path, Span<byte> buffer, bool allow_large_file) {
-    try {
-      using var handle = File.OpenHandle (
-        path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
-      );
+    SafeFileHandle handle, Span<byte> buffer, bool allow_large_file) {
+    long file_len = RandomAccess.GetLength (handle);
 
-      long file_len = RandomAccess.GetLength (handle);
+    if (file_len is 0) {
+      return new (ReadSliceError.FrontMatterMissing);
+    }
 
-      if (file_len is 0) {
-        return Failure (ReadSliceError.FrontMatterMissing);
-      }
+    if (file_len > uint.MaxValue
+      || (!allow_large_file && file_len > LargeFileLimit)) {
+      return new (ReadSliceError.FileTooLarge);
+    }
 
-      if (file_len > uint.MaxValue
-        || (!allow_large_file && file_len > LargeFileLimit)) {
-        return Failure (ReadSliceError.FileTooLarge);
-      }
-
-      return ReadFrontMatter (handle, buffer);
-    }
-    catch (FileNotFoundException) {
-      return Failure (ClassifyMissingPath (path));
-    }
-    catch (DirectoryNotFoundException) {
-      return Failure (ClassifyMissingPath (path));
-    }
-    catch (PathTooLongException) {
-      return Failure (ReadSliceError.IoFailure);
-    }
-    catch (IOException) {
-      return Failure (ReadSliceError.IoFailure);
-    }
-    catch (UnauthorizedAccessException) {
-      return Failure (ReadSliceError.IoFailure);
-    }
-    catch (ArgumentException) {
-      return Failure (ReadSliceError.IoFailure);
-    }
-    catch (NotSupportedException) {
-      return Failure (ReadSliceError.IoFailure);
-    }
-    catch (SecurityException) {
-      return Failure (ReadSliceError.IoFailure);
-    }
+    return ReadFrontMatter (handle, buffer);
   }
-
-  private static SliceFrontMatterLayout Failure (ReadSliceError error)
-    => new (error);
-
-  private static ReadSliceError ClassifyMissingPath (string path)
-    => PathRules.ClassifyNotFound (path) is PathEntryStatus.Missing
-      ? ReadSliceError.SliceNotFound
-      : ReadSliceError.IoFailure;
 }

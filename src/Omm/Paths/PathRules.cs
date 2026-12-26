@@ -8,203 +8,34 @@ using System.Text;
 
 namespace Omm.Paths;
 
-public enum PathEntryStatus {
-  Missing = 0,
-  File = 1,
-  Directory = 2,
-  InvalidComponent = 3,
-  IoFailure = 4,
-}
-
 public static class PathRules {
-  public static PathEntryStatus ProbeEntry (string path) {
-    try {
-      var attributes = File.GetAttributes (path);
-
-      return (attributes & FileAttributes.Directory) != 0
-        ? PathEntryStatus.Directory
-        : PathEntryStatus.File;
-    }
-    catch (FileNotFoundException) {
-      return ClassifyNotFound (path);
-    }
-    catch (DirectoryNotFoundException) {
-      return ClassifyNotFound (path);
-    }
-    catch (UnauthorizedAccessException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (PathTooLongException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (IOException exception) when (IsNotDirectoryError (exception)) {
-      return PathEntryStatus.InvalidComponent;
-    }
-    catch (IOException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (ArgumentException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (NotSupportedException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (SecurityException) {
-      return PathEntryStatus.IoFailure;
-    }
-
-    static bool IsNotDirectoryError (IOException exception) {
-      int code = exception.HResult & 0xFFFF;
-
-      return OperatingSystem.IsWindows () ? code is 267 : code is 20;
-    }
-  }
-
-  public static PathEntryStatus ProbeDirectory (
-    string path, bool verifyAccess) {
-    var status = ProbeEntry (path);
-
-    if (status is not PathEntryStatus.Directory || !verifyAccess) {
-      return status;
-    }
-
-    return VerifyDirectoryAccess (path);
-  }
-
-  public static PathEntryStatus ClassifyNotFound (string path) {
-    try {
-      string? directory = Path.GetDirectoryName (path);
-
-      while (!string.IsNullOrEmpty (directory)) {
-        try {
-          var attributes = File.GetAttributes (directory);
-
-          if ((attributes & FileAttributes.Directory) == 0) {
-            return PathEntryStatus.InvalidComponent;
-          }
-
-          var access = VerifyDirectoryAccess (directory);
-
-          return access is PathEntryStatus.Directory or PathEntryStatus.Missing
-            ? PathEntryStatus.Missing
-            : PathEntryStatus.IoFailure;
-        }
-        catch (FileNotFoundException) {
-          // Continue with the next ancestor.
-        }
-        catch (DirectoryNotFoundException) {
-          // Continue with the next ancestor.
-        }
-        catch (UnauthorizedAccessException) {
-          return PathEntryStatus.IoFailure;
-        }
-        catch (PathTooLongException) {
-          return PathEntryStatus.IoFailure;
-        }
-        catch (IOException) {
-          return PathEntryStatus.IoFailure;
-        }
-        catch (ArgumentException) {
-          return PathEntryStatus.IoFailure;
-        }
-        catch (NotSupportedException) {
-          return PathEntryStatus.IoFailure;
-        }
-        catch (SecurityException) {
-          return PathEntryStatus.IoFailure;
-        }
-
-        string? parent = Path.GetDirectoryName (directory);
-
-        if (parent is null || string.Equals (
-          parent, directory, StringComparison.Ordinal
-        )) {
-          break;
-        }
-
-        directory = parent;
-      }
-    }
-    catch (PathTooLongException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (IOException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (ArgumentException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (NotSupportedException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (SecurityException) {
-      return PathEntryStatus.IoFailure;
-    }
-
-    return PathEntryStatus.Missing;
-  }
-
-  private static PathEntryStatus VerifyDirectoryAccess (string path) {
-    try {
-      using var entries =
-        Directory.EnumerateFileSystemEntries (path).GetEnumerator ();
-
-      _ = entries.MoveNext ();
-      return PathEntryStatus.Directory;
-    }
-    catch (FileNotFoundException) {
-      return PathEntryStatus.Missing;
-    }
-    catch (DirectoryNotFoundException) {
-      return PathEntryStatus.Missing;
-    }
-    catch (UnauthorizedAccessException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (PathTooLongException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (IOException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (ArgumentException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (NotSupportedException) {
-      return PathEntryStatus.IoFailure;
-    }
-    catch (SecurityException) {
-      return PathEntryStatus.IoFailure;
-    }
-  }
-
-  public static bool TryGetFullPath (string? path, out string full_path) {
-    full_path = "";
-
+  public static string? TryGetFullPath (string? path) {
     if (string.IsNullOrWhiteSpace (path)) {
-      return false;
+      return null;
     }
+
+    string full_path;
 
     try {
       full_path = Path.GetFullPath (path);
     }
     catch (ArgumentException) {
-      return false;
+      return null;
     }
     catch (NotSupportedException) {
-      return false;
+      return null;
     }
     catch (PathTooLongException) {
-      return false;
+      return null;
     }
     catch (SecurityException) {
-      return false;
+      return null;
     }
     catch (IOException) {
-      return false;
+      return null;
     }
 
-    return IsValidFullPath (full_path);
+    return IsValidFullPath (full_path) ? full_path : null;
   }
 
   private static bool IsValidFullPath (string path)

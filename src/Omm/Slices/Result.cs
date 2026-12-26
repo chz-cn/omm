@@ -3,23 +3,14 @@
 
 namespace Omm.Slices;
 
-public enum CreateRepositoryError {
-  None = 0,
-  PathInvalid = 1,
-  PathAlreadyExists = 2,
-  IoFailure = 3,
-}
-
 public enum OpenRepositoryError {
-  None = 0,
-  InvalidPath = 1,
-  RepositoryNotFound = 2,
+  None = 1,
+  InvalidPath = 2,
   IoFailure = 3,
 }
 
 public enum CreateSliceError {
-  None = 0,
-  RepositoryNotOpened = 1,
+  None = 1,
   RepositoryNotFound = 2,
   IdentitiesMissing = 3,
   IdentityInvalid = 4,
@@ -35,8 +26,7 @@ public enum CreateSliceError {
 }
 
 public enum ReadSliceError {
-  None = 0,
-  RepositoryNotOpened = 1,
+  None = 1,
   RepositoryNotFound = 2,
   InvalidUuid = 3,
   SliceNotFound = 4,
@@ -55,8 +45,7 @@ public enum ReadSliceError {
 }
 
 public enum AppendSliceError {
-  None = 0,
-  RepositoryNotOpened = 1,
+  None = 1,
   RepositoryNotFound = 2,
   InvalidUuid = 3,
   SliceNotFound = 4,
@@ -80,8 +69,7 @@ public enum AppendSliceError {
 }
 
 public enum ArchiveSliceError {
-  None = 0,
-  RepositoryNotOpened = 1,
+  None = 1,
   RepositoryNotFound = 2,
   InvalidUuid = 3,
   SliceNotFound = 4,
@@ -101,20 +89,53 @@ public enum ArchiveSliceError {
   FileTooLarge = 18,
 }
 
-public enum ReadMapError {
-  None = 0,
-  RepositoryNotOpened = 1,
-  RepositoryNotFound = 2,
-  MapNotFound = 3,
-  MapMalformed = 4,
-  RepositoryIdInvalid = 5,
-  DuplicateRepositoryId = 6,
-  RepositoryIdNotFound = 7,
-  IoFailure = 8,
+public readonly struct CreateSliceResult {
+  public CreateSliceResult (SliceMeta meta, string? path) {
+    this.Meta = meta;
+    this.Path = path;
+    this.Error = CreateSliceError.None;
+  }
+
+  public CreateSliceResult (CreateSliceError error) {
+    this.Meta = default;
+    this.Path = null;
+    this.Error = error;
+  }
+
+  public SliceMeta Meta { get; }
+
+  public string? Path { get; }
+
+  public CreateSliceError Error { get; }
 }
 
-public enum GenerateLinkError {
-  None = 0,
-  RepositoryIdInvalid = 1,
-  InvalidUuid = 2,
+public readonly struct ReadSliceResult {
+  public ReadSliceResult (SliceMeta meta) {
+    this.Meta = meta;
+    this.ArchivedMeta = default;
+    this.Error = ReadSliceError.None;
+    this.IsArchived = false;
+  }
+
+  public ReadSliceResult (ArchivedSliceMeta archivedMeta) {
+    this.Meta = default;
+    this.ArchivedMeta = archivedMeta;
+    this.Error = ReadSliceError.None;
+    this.IsArchived = true;
+  }
+
+  public ReadSliceResult (ReadSliceError error) {
+    this.Meta = default;
+    this.ArchivedMeta = default;
+    this.Error = error;
+    this.IsArchived = false;
+  }
+
+  public SliceMeta Meta { get; }
+
+  public ArchivedSliceMeta ArchivedMeta { get; }
+
+  public ReadSliceError Error { get; }
+
+  public bool IsArchived { get; }
 }

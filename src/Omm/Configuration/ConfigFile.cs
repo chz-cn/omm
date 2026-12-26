@@ -32,20 +32,6 @@ public static class ConfigFile {
       return (default, err);
     }
 
-    var status = PathRules.ProbeEntry (path);
-
-    if (status is PathEntryStatus.Missing) {
-      return (default, CreateSliceError.None);
-    }
-
-    if (status is PathEntryStatus.InvalidComponent) {
-      return (default, CreateSliceError.ConfigPathInvalid);
-    }
-
-    if (status is not PathEntryStatus.File) {
-      return (default, CreateSliceError.IoFailure);
-    }
-
     try {
       using var handle = File.OpenHandle (
         path,
@@ -62,10 +48,10 @@ public static class ConfigFile {
       return ReadAppend (handle, length);
     }
     catch (FileNotFoundException) {
-      return (default, ClassifyMissingConfigPath (path));
+      return (default, CreateSliceError.None);
     }
     catch (DirectoryNotFoundException) {
-      return (default, ClassifyMissingConfigPath (path));
+      return (default, CreateSliceError.None);
     }
     catch (PathTooLongException) {
       return (default, CreateSliceError.ConfigPathInvalid);
@@ -119,16 +105,6 @@ public static class ConfigFile {
     return (parser.Append, CreateSliceError.None);
   }
 
-  private static CreateSliceError ClassifyMissingConfigPath (string path)
-    => PathRules.ClassifyNotFound (path) switch {
-      PathEntryStatus.Missing => CreateSliceError.None,
-      PathEntryStatus.InvalidComponent => CreateSliceError.ConfigPathInvalid,
-      PathEntryStatus.File => CreateSliceError.IoFailure,
-      PathEntryStatus.Directory => CreateSliceError.IoFailure,
-      PathEntryStatus.IoFailure => CreateSliceError.IoFailure,
-      _ => CreateSliceError.IoFailure,
-    };
-
   public static string GetConfigPath () {
     string? configured = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 
@@ -157,11 +133,13 @@ public static class ConfigFile {
     );
   }
 
-  private static (string Path, CreateSliceError Error) TryGetConfigPath ()
-    => PathRules.TryGetFullPath (GetConfigPath (), out string path) switch {
-      true => (path, CreateSliceError.None),
-      false => ("", CreateSliceError.ConfigPathInvalid),
-    };
+  private static (string Path, CreateSliceError Error) TryGetConfigPath () {
+    string? path = PathRules.TryGetFullPath (GetConfigPath ());
+
+    return path is null
+      ? ("", CreateSliceError.ConfigPathInvalid)
+      : (path, CreateSliceError.None);
+  }
 
   private ref struct ConfigParser {
     private Utf8Decoder _decoder;
