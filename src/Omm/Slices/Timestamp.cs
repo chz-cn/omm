@@ -102,20 +102,22 @@ public static class Timestamp {
       return default;
     }
 
-    int year = ((text[0] - (byte)'0') * 1000)
-      + ((text[1] - (byte)'0') * 100)
-      + ((text[2] - (byte)'0') * 10)
-      + (text[3] - (byte)'0');
-    int month = ((text[5] - (byte)'0') * 10)
-      + (text[6] - (byte)'0');
-    int day = ((text[8] - (byte)'0') * 10)
-      + (text[9] - (byte)'0');
-    int hour = ((text[11] - (byte)'0') * 10)
-      + (text[12] - (byte)'0');
-    int minute = ((text[14] - (byte)'0') * 10)
-      + (text[15] - (byte)'0');
-    int second = ((text[17] - (byte)'0') * 10)
-      + (text[18] - (byte)'0');
+    const byte Zero = (byte)'0';
+
+    int year = ((text[0] - Zero) * 1000)
+      + ((text[1] - Zero) * 100)
+      + ((text[2] - Zero) * 10)
+      + (text[3] - Zero);
+    int month = ((text[5] - Zero) * 10)
+      + (text[6] - Zero);
+    int day = ((text[8] - Zero) * 10)
+      + (text[9] - Zero);
+    int hour = ((text[11] - Zero) * 10)
+      + (text[12] - Zero);
+    int minute = ((text[14] - Zero) * 10)
+      + (text[15] - Zero);
+    int second = ((text[17] - Zero) * 10)
+      + (text[18] - Zero);
 
     if (year is 0 || day > DateTime.DaysInMonth (year, month)) {
       return default;
