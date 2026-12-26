@@ -28,9 +28,7 @@ public sealed class SliceTestContext : IDisposable {
   public string ConfigPath { get; }
 
   public Repository Open () {
-    var error = Repository.TryOpen (
-      this.RepositoryPath, out var repository
-    );
+    var (repository, error) = Repository.TryOpen (this.RepositoryPath);
 
     if (error is not OpenRepositoryError.None) {
       throw new InvalidOperationException (
@@ -65,7 +63,9 @@ public sealed class SliceTestContext : IDisposable {
     );
   }
 
-  public string GetLockPath (SliceId id) => this.GetSlicePath (id) + ".lock";
+  public string GetLockPath (SliceId id) => System.IO.Path.Combine (
+    this.RepositoryPath, "lock", id.ToString ()
+  );
 
   public SliceId SeedSlice (
     Repository repository,
@@ -74,8 +74,8 @@ public sealed class SliceTestContext : IDisposable {
     SliceAppend? append = null
   ) {
     var result = append is SliceAppend value
-      ? repository.CreateSlice (identity, value)
-      : repository.CreateSliceExclusive (identity);
+      ? repository.CreateSliceAppend (identity, value)
+      : repository.CreateSlice (identity);
 
     if (result.Error is not CreateSliceError.None) {
       throw new InvalidOperationException (

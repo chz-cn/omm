@@ -69,22 +69,20 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_MissingFileReportsMapNotFound () {
     using var context = new SliceTestContext ();
-    var repository = context.Open ();
 
     Assert.Equal (
       ReadMapError.MapNotFound,
-      repository.ReadMap ().Error
+      Link.ReadMap (context.RepositoryPath).Error
     );
     Assert.Equal (
       ReadMapError.MapNotFound,
-      repository.GetMapInfo ("project").Error
+      Link.GetMapInfo (context.RepositoryPath, "project").Error
     );
   }
 
   [Fact]
   public static void ReadMap_ParsesEntriesAndPreservesMapInfo () {
     using var context = new SliceTestContext ();
-    var repository = context.Open ();
     const string Map = """
 
 
@@ -104,7 +102,7 @@ public static class RepositoryMapTests {
       Encoding.UTF8.GetBytes (Map)
     );
 
-    var (entries, error) = repository.ReadMap ();
+    var (entries, error) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, error);
     Assert.Equal (4, entries.Count);
@@ -116,32 +114,31 @@ public static class RepositoryMapTests {
     Assert.Equal (" leading space", entries["lead"]);
     Assert.Equal (
       "D:/a b/c",
-      repository.GetMapInfo ("a-b.c:d").MapInfo
+      Link.GetMapInfo (context.RepositoryPath, "a-b.c:d").MapInfo
     );
     Assert.Equal (
       ReadMapError.None,
-      repository.GetMapInfo ("q").Error
+      Link.GetMapInfo (context.RepositoryPath, "q").Error
     );
     Assert.Equal (
       ReadMapError.RepositoryIdNotFound,
-      repository.GetMapInfo ("missing").Error
+      Link.GetMapInfo (context.RepositoryPath, "missing").Error
     );
     Assert.Equal (
       ReadMapError.RepositoryIdInvalid,
-      repository.GetMapInfo ("Bad").Error
+      Link.GetMapInfo (context.RepositoryPath, "Bad").Error
     );
   }
 
   [Fact]
   public static void ReadMap_ParsesLargeLinesAcrossBufferBoundaries () {
     using var context = new SliceTestContext ();
-    var repository = context.Open ();
     string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
     string path = new ('x', 20000);
     string map = "p " + path + "\nq second\n";
     File.WriteAllBytes (mapPath, Encoding.UTF8.GetBytes (map));
 
-    var (entries, error) = repository.ReadMap ();
+    var (entries, error) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, error);
     Assert.Equal (path, entries["p"]);
@@ -151,12 +148,11 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_AcceptsFinalLineWithoutTrailingNewline () {
     using var context = new SliceTestContext ();
-    var repository = context.Open ();
     string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
 
     File.WriteAllBytes (mapPath, "p D:/path"u8.ToArray ());
 
-    var (entries, error) = repository.ReadMap ();
+    var (entries, error) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, error);
     Assert.Single (entries);
@@ -166,18 +162,17 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_IgnoresEmptyLinesAndAcceptsEmptyFile () {
     using var context = new SliceTestContext ();
-    var repository = context.Open ();
     string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
     File.WriteAllBytes (mapPath, []);
 
-    var (entries, err) = repository.ReadMap ();
+    var (entries, err) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, err);
     Assert.Empty (entries);
 
     File.WriteAllBytes (mapPath, Encoding.UTF8.GetBytes ("\n\n\n"));
 
-    (entries, err) = repository.ReadMap ();
+    (entries, err) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, err);
     Assert.Empty (entries);
@@ -186,7 +181,6 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_RejectsBomCrlfInvalidUtf8AndMalformedLines () {
     using var context = new SliceTestContext ();
-    var repository = context.Open ();
     string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
 
     foreach (var text in new List ()) {
@@ -194,7 +188,7 @@ public static class RepositoryMapTests {
 
       Assert.Equal (
         ReadMapError.MapMalformed,
-        repository.ReadMap ().Error
+        Link.ReadMap (context.RepositoryPath).Error
       );
     }
   }
@@ -202,7 +196,6 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_RejectsInvalidRecordIdAndDuplicates () {
     using var context = new SliceTestContext ();
-    var repository = context.Open ();
     string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
 
     foreach (var text in new InvalidList ()) {
@@ -210,7 +203,7 @@ public static class RepositoryMapTests {
 
       Assert.Equal (
         ReadMapError.RepositoryIdInvalid,
-        repository.ReadMap ().Error
+        Link.ReadMap (context.RepositoryPath).Error
       );
     }
 
@@ -218,7 +211,7 @@ public static class RepositoryMapTests {
 
     Assert.Equal (
       ReadMapError.DuplicateRepositoryId,
-      repository.ReadMap ().Error
+      Link.ReadMap (context.RepositoryPath).Error
     );
   }
 
@@ -231,7 +224,7 @@ public static class RepositoryMapTests {
     ];
 
     foreach (string id in valid_ids) {
-      var (link, err) = Repository.GenerateLink (id, FixedId);
+      var (link, err) = Link.Generate (id, FixedId);
       Assert.Equal (GenerateLinkError.None, err);
       Assert.Equal ($"omm://{id}/s/{FixedUuid}", link);
       Assert.DoesNotContain (
@@ -262,7 +255,7 @@ public static class RepositoryMapTests {
     ];
 
     foreach (string? id in invalid_ids) {
-      var (link, err) = Repository.GenerateLink (id, FixedId);
+      var (link, err) = Link.Generate (id, FixedId);
 
       Assert.Equal (GenerateLinkError.RepositoryIdInvalid, err);
       Assert.Equal ("", link);
@@ -271,7 +264,7 @@ public static class RepositoryMapTests {
 
   [Fact]
   public static void GenerateLink_RejectsInvalidSliceId () {
-    var (link, err) = Repository.GenerateLink (
+    var (link, err) = Link.Generate (
       "project",
       new SliceId (0, 0)
     );

@@ -264,3 +264,6 @@ dotnet_diagnostic.RCS1129.severity = none
 
 # RCS1089: Use --/++ operator instead of assignment
 dotnet_diagnostic.RCS1089.severity = none
+
+# RCS1069: Remove unnecessary case label
+dotnet_diagnostic.RCS1069.severity = none

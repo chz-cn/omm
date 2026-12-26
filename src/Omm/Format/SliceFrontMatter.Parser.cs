@@ -19,7 +19,9 @@ public static partial class SliceFrontMatter {
     SafeFileHandle handle, Span<byte> buffer
   ) {
     Span<byte> key_buffer = stackalloc byte[MaxKeyLength];
-    Span<byte> value_buffer = stackalloc byte[MaxIdentityLength];
+    Span<byte> value_buffer = stackalloc byte[
+      SliceFrontMatterFields.MaxIdentityLength
+    ];
     Parser parser = new (key_buffer, value_buffer);
     long offset = 0;
 
@@ -298,7 +300,7 @@ file ref struct Parser {
     StandardField.Created or StandardField.Archived
       => ReadSliceError.TimestampInvalid,
     StandardField.Append => ReadSliceError.AppendInvalid,
-    _ => ReadSliceError.FrontMatterMalformed,
+    _ => (ReadSliceError)(-1),
   };
 
   private static ReadSliceError ParseIdentity (
@@ -315,22 +317,8 @@ file ref struct Parser {
       return ReadSliceError.FrontMatterMissing;
     }
 
-    if (text.Length is 1 && text[0] is (byte)'.') {
+    if (!SliceFrontMatterFields.IsValidIdentity (text)) {
       return ReadSliceError.IdentityInvalid;
-    }
-
-    for (int index = 0; index < text.Length; index++) {
-      byte current = text[index];
-
-      if (current is not ((>= (byte)'a' and <= (byte)'z')
-        or (byte)'-' or (byte)'.')) {
-        return ReadSliceError.IdentityInvalid;
-      }
-
-      if (current is (byte)'.' && index > 0
-        && text[index - 1] is (byte)'.') {
-        return ReadSliceError.IdentityInvalid;
-      }
     }
 
     identity = Encoding.ASCII.GetString (text);
@@ -423,7 +411,7 @@ file ref struct Parser {
           return error;
         }
       default:
-        return ReadSliceError.FrontMatterMalformed;
+        return (ReadSliceError)(-1);
     }
   }
 
@@ -518,7 +506,7 @@ file ref struct Parser {
         return;
       case Utf8FeedStatus.NeedMore:
         return;
-      default:
+      case Utf8FeedStatus.Invalid or _:
         this.Fail (ReadSliceError.FrontMatterMalformed);
         return;
     }
@@ -558,7 +546,7 @@ file ref struct Parser {
       case KeyFeedOutcome.BlankLine:
         this.EndLine ();
         return;
-      default:
+      case KeyFeedOutcome.Malformed or _:
         this.Fail (ReadSliceError.FrontMatterMalformed);
         return;
     }

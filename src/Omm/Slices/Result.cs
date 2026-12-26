@@ -3,29 +3,28 @@
 
 namespace Omm.Slices;
 
-public enum OpenRepositoryError {
+public enum OpenRepositoryError : sbyte {
   None = 1,
   InvalidPath = 2,
   IoFailure = 3,
 }
 
-public enum CreateSliceError {
+public enum CreateSliceError : sbyte {
   None = 1,
   RepositoryNotFound = 2,
   IdentitiesMissing = 3,
   IdentityInvalid = 4,
   IdentityNotDefined = 5,
   AppendInvalid = 6,
-  InvalidUuid = 7,
-  SliceAlreadyExists = 8,
-  ConfigMalformed = 9,
-  LockTimeout = 10,
-  IoFailure = 11,
-  ConfigPathInvalid = 12,
-  ConfigTooLarge = 13,
+  SliceAlreadyExists = 7,
+  ConfigMalformed = 8,
+  IoFailure = 9,
+  ConfigPathInvalid = 10,
+  ConfigTooLarge = 11,
+  TempDirectoryNotFound = 12,
 }
 
-public enum ReadSliceError {
+public enum ReadSliceError : sbyte {
   None = 1,
   RepositoryNotFound = 2,
   InvalidUuid = 3,
@@ -44,31 +43,32 @@ public enum ReadSliceError {
   FileTooLarge = 16,
 }
 
-public enum AppendSliceError {
+public enum AppendSliceError : sbyte {
   None = 1,
   RepositoryNotFound = 2,
   InvalidUuid = 3,
   SliceNotFound = 4,
   IdentitiesMissing = 5,
-  WriterInvalid = 6,
-  WriterNotDefined = 7,
-  FrontMatterMissing = 8,
-  IdentityInvalid = 9,
-  IdentityNotDefined = 10,
-  TimestampInvalid = 11,
-  FrontMatterMalformed = 12,
-  DuplicateField = 13,
-  ArchivedEmpty = 14,
-  AppendInvalid = 15,
-  ArchivedAppendPresent = 16,
-  SliceArchived = 17,
-  NotAppendMode = 18,
-  LockTimeout = 19,
-  IoFailure = 20,
-  FileTooLarge = 21,
+  FrontMatterMissing = 6,
+  IdentityInvalid = 7,
+  IdentityNotDefined = 8,
+  IdentityMismatch = 9,
+  TimestampInvalid = 10,
+  FrontMatterMalformed = 11,
+  DuplicateField = 12,
+  ArchivedEmpty = 13,
+  AppendInvalid = 14,
+  ArchivedAppendPresent = 15,
+  SliceArchived = 16,
+  NotAppendMode = 17,
+  LockTimeout = 18,
+  IoFailure = 19,
+  FileTooLarge = 20,
+  LockDirectoryNotFound = 21,
+  TempDirectoryNotFound = 22,
 }
 
-public enum ArchiveSliceError {
+public enum ArchiveSliceError : sbyte {
   None = 1,
   RepositoryNotFound = 2,
   InvalidUuid = 3,
@@ -87,6 +87,33 @@ public enum ArchiveSliceError {
   LockTimeout = 16,
   IoFailure = 17,
   FileTooLarge = 18,
+  LockDirectoryNotFound = 19,
+  TempDirectoryNotFound = 20,
+}
+
+public enum AtomicOpenError : sbyte {
+  None = 1,
+  NotFound = 2,
+  IoFailure = 3,
+}
+
+public enum LockError : sbyte {
+  None = 1,
+  Busy = 2,
+  LockDirectoryNotFound = 3,
+  IoFailure = 4,
+}
+
+public enum TempError : sbyte {
+  None = 1,
+  TempDirectoryNotFound = 2,
+  IoFailure = 3,
+}
+
+public enum CommitError : sbyte {
+  None = 1,
+  AlreadyExists = 2,
+  IoFailure = 3,
 }
 
 public readonly struct CreateSliceResult {

@@ -34,7 +34,7 @@ public sealed class RepositoryWriteTests {
       SliceAppend.Divider,
       SliceAppend.Timestamp,
     }) {
-      var created = repository.CreateSlice ("alice", append);
+      var created = repository.CreateSliceAppend ("alice", append);
 
       Assert.Equal (CreateSliceError.None, created.Error);
 
@@ -64,7 +64,7 @@ public sealed class RepositoryWriteTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var exclusive = repository.CreateSliceExclusive ("alice");
+    var exclusive = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, exclusive.Error);
     var exclusiveId = exclusive.Meta.Id;
@@ -76,7 +76,7 @@ public sealed class RepositoryWriteTests {
     );
     Assert.Equal (beforeExclusive, context.ReadSliceBytes (exclusiveId));
 
-    var appended = repository.CreateSlice ("alice", SliceAppend.None);
+    var appended = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, appended.Error);
 
@@ -111,18 +111,20 @@ public sealed class RepositoryWriteTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSlice ("alice", SliceAppend.None);
+    var created = repository.CreateSliceAppend ("alice", SliceAppend.None);
     byte[] original = context.ReadSliceBytes (created.Meta.Id);
 
     Assert.Equal (
       AppendSliceError.InvalidUuid,
       repository.Append (
-        Encoding.UTF8.GetBytes (FixedUuid + "\n"), "alice", [0x41]
+        SliceId.TryParse (Encoding.UTF8.GetBytes (FixedUuid + "\n")),
+        "alice",
+        [0x41]
       )
     );
     Assert.Equal (
       AppendSliceError.InvalidUuid,
-      repository.Append ("bad"u8, "alice", [0x41])
+      repository.Append (SliceId.TryParse ("bad"u8), "alice", [0x41])
     );
     Assert.Equal (
       AppendSliceError.InvalidUuid,
@@ -164,7 +166,7 @@ public sealed class RepositoryWriteTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSlice ("alice", SliceAppend.None);
+    var created = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -240,7 +242,7 @@ public sealed class RepositoryWriteTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSlice ("alice", SliceAppend.None);
+    var created = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -315,7 +317,7 @@ public sealed class RepositoryWriteTests {
     Assert.Equal ("---", lines[7]);
     Assert.Equal (body, archived[headerEnd..]);
 
-    var read = repository.ReadSlice (id);
+    var read = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.None, read.Error);
     Assert.True (read.IsArchived);
@@ -342,7 +344,7 @@ public sealed class RepositoryWriteTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -380,7 +382,7 @@ public sealed class RepositoryWriteTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -398,11 +400,13 @@ public sealed class RepositoryWriteTests {
 
     Assert.Equal (
       ArchiveSliceError.InvalidUuid,
-      repository.Archive (Encoding.UTF8.GetBytes (FixedUuid + "\n"))
+      repository.Archive (
+        SliceId.TryParse (Encoding.UTF8.GetBytes (FixedUuid + "\n"))
+      )
     );
     Assert.Equal (
       ArchiveSliceError.InvalidUuid,
-      repository.Archive ("bad\n"u8)
+      repository.Archive (SliceId.TryParse ("bad\n"u8))
     );
     Assert.Equal (
       ArchiveSliceError.InvalidUuid,
@@ -416,11 +420,11 @@ public sealed class RepositoryWriteTests {
   }
 
   [Fact]
-  public void StaleLock_BlocksAppendAndArchiveUntilRemoved () {
+  public void HeldLock_BlocksAppendAndArchiveUntilReleased () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     Assert.Equal (
@@ -428,7 +432,7 @@ public sealed class RepositoryWriteTests {
       repository.Append (created.Meta.Id, "alice", [0x41])
     );
 
-    var appended = repository.CreateSlice ("alice", SliceAppend.None);
+    var appended = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, appended.Error);
     var id = appended.Meta.Id;
@@ -438,48 +442,50 @@ public sealed class RepositoryWriteTests {
     );
     byte[] beforeLock = context.ReadSliceBytes (id);
     string lockPath = context.GetLockPath (id);
-    File.WriteAllBytes (lockPath, [0x01]);
 
-    Assert.Equal (
-      AppendSliceError.LockTimeout,
-      repository.Append (id, "alice", [0x42])
-    );
-    Assert.Equal (beforeLock, context.ReadSliceBytes (id));
-    Assert.True (File.Exists (lockPath));
+    using (var held = File.OpenHandle (
+      lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None
+    )) {
+      Assert.Equal (
+        AppendSliceError.LockTimeout,
+        repository.Append (id, "alice", [0x42])
+      );
+      Assert.Equal (beforeLock, context.ReadSliceBytes (id));
+      Assert.True (File.Exists (lockPath));
 
-    Assert.Equal (
-      ArchiveSliceError.LockTimeout,
-      repository.Archive (id)
-    );
-    Assert.Equal (beforeLock, context.ReadSliceBytes (id));
-    Assert.True (File.Exists (lockPath));
-
-    File.Delete (lockPath);
+      Assert.Equal (
+        ArchiveSliceError.LockTimeout,
+        repository.Archive (id)
+      );
+      Assert.Equal (beforeLock, context.ReadSliceBytes (id));
+      Assert.True (File.Exists (lockPath));
+    }
 
     Assert.Equal (
       AppendSliceError.None,
       repository.Append (id, "alice", [0x43])
     );
-    Assert.False (File.Exists (lockPath));
+    Assert.True (File.Exists (lockPath));
     AssertNoLockOrTempFiles (context, id);
 
-    File.WriteAllBytes (lockPath, [0x01]);
     byte[] beforeArchive = context.ReadSliceBytes (id);
 
-    Assert.Equal (
-      ArchiveSliceError.LockTimeout,
-      repository.Archive (id)
-    );
-    Assert.True (File.Exists (lockPath));
-    Assert.Equal (beforeArchive, context.ReadSliceBytes (id));
-
-    File.Delete (lockPath);
+    using (var held = File.OpenHandle (
+      lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None
+    )) {
+      Assert.Equal (
+        ArchiveSliceError.LockTimeout,
+        repository.Archive (id)
+      );
+      Assert.True (File.Exists (lockPath));
+      Assert.Equal (beforeArchive, context.ReadSliceBytes (id));
+    }
 
     Assert.Equal (
       ArchiveSliceError.None,
       repository.Archive (id)
     );
-    Assert.False (File.Exists (lockPath));
+    Assert.True (File.Exists (lockPath));
     AssertNoLockOrTempFiles (context, id);
   }
 
@@ -488,7 +494,7 @@ public sealed class RepositoryWriteTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var warm = repository.CreateSlice ("alice", SliceAppend.None);
+    var warm = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, warm.Error);
     Assert.Equal (
@@ -499,7 +505,7 @@ public sealed class RepositoryWriteTests {
       ArchiveSliceError.None, repository.Archive (warm.Meta.Id)
     );
 
-    var created = repository.CreateSlice ("alice", SliceAppend.None);
+    var created = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -557,7 +563,7 @@ public sealed class RepositoryWriteTests {
       $"archive allocation: {archiveAllocated}"
     );
 
-    var archivedRead = repository.ReadSliceLarge (id);
+    var archivedRead = repository.ReadSliceMetaLarge (id);
 
     Assert.Equal (ReadSliceError.None, archivedRead.Error);
     Assert.True (archivedRead.IsArchived);

@@ -24,14 +24,14 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
 
     var id = created.Meta.Id;
     context.WriteSliceBytes (id, []);
 
-    var read = repository.ReadSlice (id);
+    var read = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.FrontMatterMissing, read.Error);
     Assert.Equal (default, read.Meta);
@@ -64,7 +64,7 @@ public sealed class SliceFrontMatterTests {
         repository, "alice", Encoding.UTF8.GetBytes (text)
       );
 
-      var read = repository.ReadSlice (id);
+      var read = repository.ReadSliceMeta (id);
 
       Assert.Equal (ReadSliceError.None, read.Error);
       Assert.Equal ("alice", read.Meta.Identity);
@@ -84,7 +84,7 @@ public sealed class SliceFrontMatterTests {
 
     var id = context.SeedSlice (repository, "alice", atEof);
 
-    var atEofRead = repository.ReadSlice (id);
+    var atEofRead = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.None, atEofRead.Error);
     Assert.Equal ("alice", atEofRead.Meta.Identity);
@@ -92,7 +92,7 @@ public sealed class SliceFrontMatterTests {
     byte[] withLf = Concat (atEof, [0x0A, 0xFF, 0x00]);
     context.WriteSliceBytes (id, withLf);
 
-    var withLfRead = repository.ReadSlice (id);
+    var withLfRead = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.None, withLfRead.Error);
     Assert.Equal ("alice", withLfRead.Meta.Identity);
@@ -100,7 +100,7 @@ public sealed class SliceFrontMatterTests {
     byte[] withNonLf = Concat (atEof, Encoding.UTF8.GetBytes ("x body"));
     context.WriteSliceBytes (id, withNonLf);
 
-    var withNonLfRead = repository.ReadSlice (id);
+    var withNonLfRead = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.FrontMatterMalformed, withNonLfRead.Error);
     Assert.Equal (default, withNonLfRead.Meta);
@@ -113,7 +113,7 @@ public sealed class SliceFrontMatterTests {
     context.AddIdentity ("alice");
     var repository = context.Open ();
 
-    var bodyCreated = repository.CreateSliceExclusive ("alice");
+    var bodyCreated = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, bodyCreated.Error);
     var bodyId = bodyCreated.Meta.Id;
@@ -135,14 +135,14 @@ public sealed class SliceFrontMatterTests {
     }
 
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceLarge (bodyId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (bodyId).Error
     );
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceLarge (bodyId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (bodyId).Error
     );
 
     long bodyBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var bodyResult = repository.ReadSliceLarge (bodyId);
+    var bodyResult = repository.ReadSliceMetaLarge (bodyId);
     long bodyAllocated =
       GC.GetAllocatedBytesForCurrentThread () - bodyBefore;
 
@@ -153,7 +153,7 @@ public sealed class SliceFrontMatterTests {
       $"large body allocation: {bodyAllocated}"
     );
 
-    var unknownCreated = repository.CreateSliceExclusive ("alice");
+    var unknownCreated = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, unknownCreated.Error);
     var unknownId = unknownCreated.Meta.Id;
@@ -178,14 +178,14 @@ public sealed class SliceFrontMatterTests {
     }
 
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceLarge (unknownId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (unknownId).Error
     );
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceLarge (unknownId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (unknownId).Error
     );
 
     long unknownBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var unknownResult = repository.ReadSliceLarge (unknownId);
+    var unknownResult = repository.ReadSliceMetaLarge (unknownId);
     long unknownAllocated =
       GC.GetAllocatedBytesForCurrentThread () - unknownBefore;
 
@@ -202,15 +202,15 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSlice (id).Error
+      ReadSliceError.None, repository.ReadSliceMeta (id).Error
     );
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSlice (id).Error
+      ReadSliceError.None, repository.ReadSliceMeta (id).Error
     );
     string path = context.GetSlicePath (id);
     byte[] fill = new byte[64 * 1024];
@@ -227,7 +227,7 @@ public sealed class SliceFrontMatterTests {
     }
 
     long openingBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var openingResult = repository.ReadSliceLarge (id);
+    var openingResult = repository.ReadSliceMetaLarge (id);
     long openingAllocated =
       GC.GetAllocatedBytesForCurrentThread () - openingBefore;
 
@@ -253,7 +253,7 @@ public sealed class SliceFrontMatterTests {
     }
 
     long closingBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var closingResult = repository.ReadSliceLarge (id);
+    var closingResult = repository.ReadSliceMetaLarge (id);
     long closingAllocated =
       GC.GetAllocatedBytesForCurrentThread () - closingBefore;
 
@@ -291,7 +291,7 @@ public sealed class SliceFrontMatterTests {
       repository, "alice", Encoding.UTF8.GetBytes (header)
     );
 
-    var read = repository.ReadSlice (id);
+    var read = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.None, read.Error);
     Assert.Equal ("alice", read.Meta.Identity);
@@ -325,7 +325,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -357,7 +357,7 @@ public sealed class SliceFrontMatterTests {
 
       context.WriteSliceBytes (id, bytes);
 
-      var read = repository.ReadSlice (id);
+      var read = repository.ReadSliceMeta (id);
 
       Assert.Equal (ReadSliceError.FrontMatterMalformed, read.Error);
       Assert.Equal (default (SliceMeta), read.Meta);
@@ -370,7 +370,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -390,7 +390,7 @@ public sealed class SliceFrontMatterTests {
 
       Assert.Equal (
         ReadSliceError.TimestampInvalid,
-        repository.ReadSlice (id).Error
+        repository.ReadSliceMeta (id).Error
       );
     }
 
@@ -404,7 +404,7 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (
       ReadSliceError.TimestampInvalid,
-      repository.ReadSlice (id).Error
+      repository.ReadSliceMeta (id).Error
     );
   }
 
@@ -413,7 +413,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -430,7 +430,7 @@ public sealed class SliceFrontMatterTests {
       context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (text));
 
       Assert.Equal (
-        ReadSliceError.None, repository.ReadSlice (id).Error
+        ReadSliceError.None, repository.ReadSliceMeta (id).Error
       );
     }
 
@@ -441,7 +441,7 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (
       ReadSliceError.FrontMatterMalformed,
-      repository.ReadSlice (id).Error
+      repository.ReadSliceMeta (id).Error
     );
     Assert.Equal (noSeparator, context.ReadSliceBytes (id));
 
@@ -458,7 +458,7 @@ public sealed class SliceFrontMatterTests {
       context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (text));
 
       Assert.Equal (
-        ReadSliceError.None, repository.ReadSlice (id).Error
+        ReadSliceError.None, repository.ReadSliceMeta (id).Error
       );
     }
   }
@@ -471,12 +471,12 @@ public sealed class SliceFrontMatterTests {
     context.AddIdentity (identity64);
     context.AddIdentity (identity65);
     var repository = context.Open ();
-    var created64 = repository.CreateSliceExclusive (identity64);
+    var created64 = repository.CreateSlice (identity64);
 
     Assert.Equal (CreateSliceError.None, created64.Error);
     Assert.Equal (identity64, created64.Meta.Identity);
 
-    var created65 = repository.CreateSliceExclusive (identity65);
+    var created65 = repository.CreateSlice (identity65);
 
     Assert.Equal (CreateSliceError.IdentityInvalid, created65.Error);
 
@@ -484,7 +484,7 @@ public sealed class SliceFrontMatterTests {
     string header64 = "---\nidentity: " + identity64 + "\ncreated: "
       + ValidCreated + "\n---";
     context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (header64));
-    var read64 = repository.ReadSlice (id);
+    var read64 = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.None, read64.Error);
     Assert.Equal (identity64, read64.Meta.Identity);
@@ -492,7 +492,7 @@ public sealed class SliceFrontMatterTests {
     string header65 = "---\nidentity: " + identity65 + "\ncreated: "
       + ValidCreated + "\n---";
     context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (header65));
-    var read65 = repository.ReadSlice (id);
+    var read65 = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.IdentityInvalid, read65.Error);
     Assert.Equal (default (SliceMeta), read65.Meta);
@@ -503,21 +503,19 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var exclusive = repository.CreateSliceExclusive ("alice");
-    var appendNone = repository.CreateSlice ("alice", SliceAppend.None);
+    var exclusive = repository.CreateSlice ("alice");
+    var appendNone = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, exclusive.Error);
     Assert.Equal (CreateSliceError.None, appendNone.Error);
 
-    var exclusiveRead = repository.ReadSlice (exclusive.Meta.Id);
-    var appendNoneRead = repository.ReadSlice (appendNone.Meta.Id);
+    var exclusiveRead = repository.ReadSliceMeta (exclusive.Meta.Id);
+    var appendNoneRead = repository.ReadSliceMeta (appendNone.Meta.Id);
 
     Assert.Equal (ReadSliceError.None, exclusiveRead.Error);
     Assert.Equal (ReadSliceError.None, appendNoneRead.Error);
-    Assert.Null (exclusiveRead.Meta.Append);
-    Assert.Equal<SliceAppend?> (
-      SliceAppend.None, appendNoneRead.Meta.Append
-    );
+    Assert.Equal (default, exclusiveRead.Meta.Append);
+    Assert.Equal (SliceAppend.None, appendNoneRead.Meta.Append);
 
     string exclusiveText = Encoding.UTF8.GetString (
       context.ReadSliceBytes (exclusive.Meta.Id)
@@ -539,7 +537,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -550,11 +548,11 @@ public sealed class SliceFrontMatterTests {
     );
 
     context.WriteSliceBytes (id, bytes);
-    Assert.Equal (ReadSliceError.None, repository.ReadSlice (id).Error);
-    Assert.Equal (ReadSliceError.None, repository.ReadSlice (id).Error);
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMeta (id).Error);
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMeta (id).Error);
 
     long before = GC.GetAllocatedBytesForCurrentThread ();
-    var result = repository.ReadSlice (id);
+    var result = repository.ReadSliceMeta (id);
     long allocated =
       GC.GetAllocatedBytesForCurrentThread () - before;
 
@@ -571,7 +569,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -598,12 +596,12 @@ public sealed class SliceFrontMatterTests {
       ),
     ];
 
-    _ = repository.ReadSlice (id);
+    _ = repository.ReadSliceMeta (id);
 
     foreach (var item in cases) {
       context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (item.Text));
       long before = GC.GetAllocatedBytesForCurrentThread ();
-      var result = repository.ReadSlice (id);
+      var result = repository.ReadSliceMeta (id);
       long allocated =
         GC.GetAllocatedBytesForCurrentThread () - before;
 
@@ -621,7 +619,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -633,20 +631,20 @@ public sealed class SliceFrontMatterTests {
     byte[] largeBody = new byte[8 * 1024 * 1024];
     Array.Fill (largeBody, (byte)0x5A);
     File.WriteAllBytes (path, Concat (header, smallBody));
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceLarge (id).Error);
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceLarge (id).Error);
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
 
     long smallBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var smallResult = repository.ReadSliceLarge (id);
+    var smallResult = repository.ReadSliceMetaLarge (id);
     long smallAllocated =
       GC.GetAllocatedBytesForCurrentThread () - smallBefore;
 
     File.WriteAllBytes (path, Concat (header, largeBody));
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceLarge (id).Error);
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceLarge (id).Error);
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
 
     long largeBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var largeResult = repository.ReadSliceLarge (id);
+    var largeResult = repository.ReadSliceMetaLarge (id);
     long largeAllocated =
       GC.GetAllocatedBytesForCurrentThread () - largeBefore;
 
@@ -671,7 +669,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
@@ -687,7 +685,7 @@ public sealed class SliceFrontMatterTests {
 
       Assert.Equal (
         ReadSliceError.ArchivedAppendPresent,
-        repository.ReadSlice (id).Error
+        repository.ReadSliceMeta (id).Error
       );
     }
   }
@@ -702,7 +700,10 @@ public sealed class SliceFrontMatterTests {
 
     File.WriteAllBytes (path, bytes);
 
-    var layout = SliceFrontMatter.ReadFileLayout (path);
+    using var handle = File.OpenHandle (
+      path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+    );
+    var layout = SliceFrontMatter.ReadFileLayout (handle);
     var fields = layout.Fields;
     uint bodyStart = layout.BodyStart;
     uint contentEnd = layout.ContentEnd;
@@ -744,7 +745,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
 
@@ -766,26 +767,36 @@ public sealed class SliceFrontMatterTests {
 
     WriteFileOfLength (threshold);
 
-    var atThreshold = SliceFrontMatter.ReadFileLayout (path);
+    using var atHandle = File.OpenHandle (
+      path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+    );
+    var atThreshold = SliceFrontMatter.ReadFileLayout (atHandle);
 
     Assert.Equal (ReadSliceError.None, atThreshold.Error);
 
     WriteFileOfLength (threshold + 1);
 
-    var aboveThreshold = SliceFrontMatter.ReadFileLayout (path);
+    using var aboveHandle = File.OpenHandle (
+      path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+    );
+    var aboveThreshold = SliceFrontMatter.ReadFileLayout (aboveHandle);
 
     Assert.Equal (ReadSliceError.FileTooLarge, aboveThreshold.Error);
-    Assert.Equal (
-      ReadSliceError.None,
-      SliceFrontMatter.ReadLargeFileLayout (path).Error
+    using var largeHandle = File.OpenHandle (
+      path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
     );
 
-    var read = repository.ReadSlice (id);
+    Assert.Equal (
+      ReadSliceError.None,
+      SliceFrontMatter.ReadLargeFileLayout (largeHandle).Error
+    );
+
+    var read = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.FileTooLarge, read.Error);
     Assert.Equal (default (SliceMeta), read.Meta);
 
-    var large = repository.ReadSliceLarge (id);
+    var large = repository.ReadSliceMetaLarge (id);
 
     Assert.Equal (ReadSliceError.None, large.Error);
     Assert.Equal ("alice", large.Meta.Identity);
@@ -796,7 +807,7 @@ public sealed class SliceFrontMatterTests {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    var created = repository.CreateSliceExclusive ("alice");
+    var created = repository.CreateSlice ("alice");
 
     Assert.Equal (CreateSliceError.None, created.Error);
 
@@ -809,11 +820,14 @@ public sealed class SliceFrontMatterTests {
       stream.SetLength ((long)uint.MaxValue + 1);
     }
 
-    var layout = SliceFrontMatter.ReadFileLayout (path);
+    using var handle = File.OpenHandle (
+      path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+    );
+    var layout = SliceFrontMatter.ReadFileLayout (handle);
 
     Assert.Equal (ReadSliceError.FileTooLarge, layout.Error);
 
-    var read = repository.ReadSlice (id);
+    var read = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.FileTooLarge, read.Error);
   }

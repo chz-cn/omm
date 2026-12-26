@@ -9,17 +9,6 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
   public SliceMeta (
     SliceId id,
     string identity,
-    DateTime created
-  ) {
-    this.Id = id;
-    this.Identity = identity;
-    this.Created = created;
-    this.Append = null;
-  }
-
-  public SliceMeta (
-    SliceId id,
-    string identity,
     DateTime created,
     SliceAppend append
   ) {
@@ -35,16 +24,16 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
 
   public DateTime Created { get; }
 
-  public SliceAppend? Append { get; }
+  public SliceAppend Append { get; }
 
   public int TryFormatTo (Span<byte> destination) {
     Span<byte> append_text = stackalloc byte[SliceAppendText.MaxLength];
     int append_length = 0;
-    bool has_append = this.Append.HasValue;
+    bool has_append = this.Append != default;
 
     if (has_append) {
       append_length = SliceAppendText.TryFormatTo (
-        this.Append.GetValueOrDefault (), append_text
+        this.Append, append_text
       );
 
       if (append_length is 0) {

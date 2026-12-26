@@ -5,7 +5,7 @@ using System;
 
 namespace Omm.Slices;
 
-public enum SliceAppend {
+public enum SliceAppend : sbyte {
   None = 1,
   Divider = 2,
   Timestamp = 3,
@@ -13,6 +13,15 @@ public enum SliceAppend {
 
 public static class SliceAppendText {
   public const int MaxLength = 9;
+
+  public const int MaxSuffixLength = 4 + Timestamp.Size + 5;
+
+  public static ReadOnlySpan<byte> Separator => "\n\n"u8;
+
+  public static bool IsDefined (SliceAppend append)
+    => append is SliceAppend.None
+      or SliceAppend.Divider
+      or SliceAppend.Timestamp;
 
   public static SliceAppend TryParse (ReadOnlySpan<byte> text)
     => text.Length switch {
@@ -36,5 +45,39 @@ public static class SliceAppendText {
 
     text.CopyTo (destination);
     return text.Length;
+  }
+
+  public static int TryFormatSuffix (
+    SliceAppend append,
+    DateTime timestamp,
+    Span<byte> destination
+  ) {
+    switch (append) {
+      case SliceAppend.None:
+        return 0;
+      case SliceAppend.Divider:
+        if (destination.Length < 5) {
+          return 0;
+        }
+
+        "\n\n---"u8.CopyTo (destination);
+        return 5;
+      case SliceAppend.Timestamp:
+        if (destination.Length < MaxSuffixLength) {
+          return 0;
+        }
+
+        "\n\n> "u8.CopyTo (destination);
+        int timestampLength = Timestamp.TryFormatTo (timestamp, destination[4..]);
+
+        if (timestampLength is 0) {
+          return 0;
+        }
+
+        "\n\n---"u8.CopyTo (destination[(4 + timestampLength)..]);
+        return 4 + timestampLength + 5;
+      default:
+        return 0;
+    }
   }
 }

@@ -108,10 +108,10 @@ public sealed class ConfigFileTests {
       foreach (string? configured in new string?[] { null, "" }) {
         Environment.SetEnvironmentVariable ("OMM_CONFIG", configured);
 
-        var result = repository.CreateSlice ("alice");
+        var result = repository.CreateSliceAppend ("alice");
 
         Assert.Equal (CreateSliceError.None, result.Error);
-        Assert.Null (result.Meta.Append);
+        Assert.Equal (default, result.Meta.Append);
         Assert.Equal (
           context.GetSlicePath (result.Meta.Id), result.Path
         );
@@ -141,7 +141,7 @@ public sealed class ConfigFileTests {
         "OMM_CONFIG", Path.Combine (blockingFile, "config.yml")
       );
 
-      var result = repository.CreateSlice ("alice");
+      var result = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.ConfigPathInvalid, result.Error);
       Assert.Null (result.Path);
@@ -163,10 +163,10 @@ public sealed class ConfigFileTests {
     try {
       Environment.SetEnvironmentVariable ("OMM_CONFIG", missingConfig);
 
-      var result = repository.CreateSlice ("alice");
+      var result = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.None, result.Error);
-      Assert.Null (result.Meta.Append);
+      Assert.Equal (default, result.Meta.Append);
       Assert.Equal (
         context.GetSlicePath (result.Meta.Id), result.Path
       );
@@ -193,10 +193,10 @@ public sealed class ConfigFileTests {
           context.ConfigPath, emptyConfig, new UTF8Encoding (false)
         );
 
-        var exclusive = repository.CreateSlice ("alice");
+        var exclusive = repository.CreateSliceAppend ("alice");
 
         Assert.Equal (CreateSliceError.None, exclusive.Error);
-        Assert.Null (exclusive.Meta.Append);
+        Assert.Equal (default, exclusive.Meta.Append);
         Assert.NotNull (exclusive.Path);
       }
 
@@ -213,7 +213,7 @@ public sealed class ConfigFileTests {
           new UTF8Encoding (false)
         );
 
-        var result = repository.CreateSlice ("alice");
+        var result = repository.CreateSliceAppend ("alice");
 
         Assert.Equal (CreateSliceError.None, result.Error);
         Assert.Equal (item.Append, result.Meta.Append);
@@ -226,10 +226,10 @@ public sealed class ConfigFileTests {
         new UTF8Encoding (false)
       );
 
-      var wrongCaseProperty = repository.CreateSlice ("alice");
+      var wrongCaseProperty = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.None, wrongCaseProperty.Error);
-      Assert.Null (wrongCaseProperty.Meta.Append);
+      Assert.Equal (default, wrongCaseProperty.Meta.Append);
       Assert.NotNull (wrongCaseProperty.Path);
 
       File.WriteAllText (
@@ -238,7 +238,7 @@ public sealed class ConfigFileTests {
         new UTF8Encoding (false)
       );
 
-      var wrongCaseValue = repository.CreateSlice ("alice");
+      var wrongCaseValue = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.ConfigMalformed, wrongCaseValue.Error);
       Assert.Null (wrongCaseValue.Path);
@@ -263,8 +263,8 @@ public sealed class ConfigFileTests {
         context.ConfigPath, "append: [not yaml\n", new UTF8Encoding (false)
       );
 
-      var exclusive = repository.CreateSliceExclusive ("alice");
-      var appended = repository.CreateSlice ("alice", SliceAppend.None);
+      var exclusive = repository.CreateSlice ("alice");
+      var appended = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
       Assert.Equal (CreateSliceError.None, exclusive.Error);
       Assert.NotNull (exclusive.Path);
@@ -274,8 +274,8 @@ public sealed class ConfigFileTests {
 
       Environment.SetEnvironmentVariable ("OMM_CONFIG", "   ");
 
-      var invalidPathExclusive = repository.CreateSliceExclusive ("alice");
-      var invalidPathAppended = repository.CreateSlice (
+      var invalidPathExclusive = repository.CreateSlice ("alice");
+      var invalidPathAppended = repository.CreateSliceAppend (
         "alice", SliceAppend.Divider
       );
 
@@ -292,11 +292,11 @@ public sealed class ConfigFileTests {
 
       Assert.Equal (
         CreateSliceError.None,
-        repository.CreateSliceExclusive ("alice").Error
+        repository.CreateSlice ("alice").Error
       );
       Assert.Equal (
         CreateSliceError.None,
-        repository.CreateSlice ("alice", SliceAppend.Timestamp).Error
+        repository.CreateSliceAppend ("alice", SliceAppend.Timestamp).Error
       );
     }
     finally {
@@ -331,7 +331,7 @@ public sealed class ConfigFileTests {
         context.ConfigPath, builder.ToString (), new UTF8Encoding (false)
       );
 
-      var result = repository.CreateSlice ("alice");
+      var result = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.None, result.Error);
       Assert.Equal (SliceAppend.Divider, result.Meta.Append);
@@ -362,7 +362,7 @@ public sealed class ConfigFileTests {
         stream.SetLength (2 * 1024 * 1024);
       }
 
-      var tooLarge = repository.CreateSlice ("alice");
+      var tooLarge = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.ConfigTooLarge, tooLarge.Error);
       Assert.Equal (0, context.CountSliceFiles ());
@@ -401,7 +401,7 @@ public sealed class ConfigFileTests {
           context.ConfigPath, config, new UTF8Encoding (false)
         );
 
-        var result = repository.CreateSlice ("alice");
+        var result = repository.CreateSliceAppend ("alice");
 
         Assert.Equal (CreateSliceError.ConfigMalformed, result.Error);
         Assert.Equal (0, context.CountSliceFiles ());
@@ -413,7 +413,7 @@ public sealed class ConfigFileTests {
 
       Assert.Equal (
         CreateSliceError.ConfigMalformed,
-        repository.CreateSlice ("alice").Error
+        repository.CreateSliceAppend ("alice").Error
       );
       Assert.Equal (0, context.CountSliceFiles ());
 
@@ -428,7 +428,7 @@ public sealed class ConfigFileTests {
         stream.Write (validConfig, 0, validConfig.Length);
         stream.Flush ();
 
-        var locked = repository.CreateSlice ("alice");
+        var locked = repository.CreateSliceAppend ("alice");
 
         Assert.Equal (CreateSliceError.IoFailure, locked.Error);
         Assert.Equal (0, context.CountSliceFiles ());
@@ -440,7 +440,7 @@ public sealed class ConfigFileTests {
         "OMM_CONFIG", configDirectory
       );
 
-      var ioResult = repository.CreateSlice ("alice");
+      var ioResult = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.IoFailure, ioResult.Error);
       Assert.Equal (0, context.CountSliceFiles ());
@@ -473,7 +473,7 @@ public sealed class ConfigFileTests {
       foreach (string path in invalidPaths) {
         Environment.SetEnvironmentVariable ("OMM_CONFIG", path);
 
-        var result = repository.CreateSlice ("alice");
+        var result = repository.CreateSliceAppend ("alice");
 
         Assert.Equal (
           CreateSliceError.ConfigPathInvalid, result.Error
@@ -503,7 +503,7 @@ public sealed class ConfigFileTests {
         new UTF8Encoding (false)
       );
 
-      var created = repository.CreateSlice ("alice");
+      var created = repository.CreateSliceAppend ("alice");
 
       Assert.Equal (CreateSliceError.None, created.Error);
       Assert.Equal (SliceAppend.Divider, created.Meta.Append);
@@ -519,7 +519,7 @@ public sealed class ConfigFileTests {
         AppendSliceError.None,
         repository.Append (created.Meta.Id, "alice", content)
       );
-      var read = repository.ReadSlice (created.Meta.Id);
+      var read = repository.ReadSliceMeta (created.Meta.Id);
 
       Assert.Equal (ReadSliceError.None, read.Error);
       Assert.Equal (SliceAppend.Divider, read.Meta.Append);

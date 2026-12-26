@@ -34,7 +34,7 @@ public static class SliceMetaTests {
 
   [Fact]
   public static void TryFormatTo_FormatsExclusiveAndOptionalAppendFields () {
-    SliceMeta exclusive = new (SliceId.New (), "alice", ValidCreated);
+    SliceMeta exclusive = new (SliceId.New (), "alice", ValidCreated, default);
     SliceMeta append = new (
       SliceId.New (), "alice", ValidCreated, SliceAppend.Timestamp
     );
@@ -73,7 +73,7 @@ public static class SliceMetaTests {
   [Fact]
   public static void TryFormatTo_WritesNothingWhenDestinationIsTooSmall () {
     string longIdentity = new ('a', 100);
-    SliceMeta meta = new (SliceId.New (), longIdentity, ValidCreated);
+    SliceMeta meta = new (SliceId.New (), longIdentity, ValidCreated, default);
     Span<byte> buffer = stackalloc byte[256];
 
     int required = meta.TryFormatTo (buffer);
