@@ -122,7 +122,7 @@ public sealed class RepositoryWriteTests {
     );
     Assert.Equal (
       AppendSliceError.InvalidUuid,
-      repository.Append ("bad", "alice", [0x41])
+      repository.Append ("bad"u8, "alice", [0x41])
     );
     Assert.Equal (
       AppendSliceError.InvalidUuid,
@@ -347,7 +347,7 @@ public sealed class RepositoryWriteTests {
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
     string header = "---\nidentity: alice\ncreated: "
-      + Timestamp.Format (created.Meta.Created) + "\n---";
+      + FormatTimestamp (created.Meta.Created) + "\n---";
     byte[] body = Concat (
       [0x0A, 0xFF],
       Encoding.UTF8.GetBytes ("exclusive raw\n")
@@ -402,7 +402,7 @@ public sealed class RepositoryWriteTests {
     );
     Assert.Equal (
       ArchiveSliceError.InvalidUuid,
-      repository.Archive ("bad\n")
+      repository.Archive ("bad\n"u8)
     );
     Assert.Equal (
       ArchiveSliceError.InvalidUuid,
@@ -557,7 +557,7 @@ public sealed class RepositoryWriteTests {
       $"archive allocation: {archiveAllocated}"
     );
 
-    var archivedRead = repository.ReadSlice (id);
+    var archivedRead = repository.ReadSliceLarge (id);
 
     Assert.Equal (ReadSliceError.None, archivedRead.Error);
     Assert.True (archivedRead.IsArchived);
@@ -649,6 +649,13 @@ public sealed class RepositoryWriteTests {
       Concat (Encoding.UTF8.GetBytes ("---"), body),
       archived[closingStart..]
     );
+  }
+
+  private static string FormatTimestamp (DateTime value) {
+    Span<byte> bytes = stackalloc byte[Timestamp.Size];
+    int length = Timestamp.TryFormatTo (value, bytes);
+
+    return Encoding.UTF8.GetString (bytes[..length]);
   }
 
   private static void AssertAppendBytes (

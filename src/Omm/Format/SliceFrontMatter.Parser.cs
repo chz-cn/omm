@@ -369,9 +369,11 @@ file ref struct Parser {
       return ReadSliceError.AppendInvalid;
     }
 
-    return SliceAppendText.TryParse (value.Value, out append)
-      ? ReadSliceError.None
-      : ReadSliceError.AppendInvalid;
+    append = SliceAppendText.TryParse (value.Value);
+
+    return append is 0
+      ? ReadSliceError.AppendInvalid
+      : ReadSliceError.None;
   }
 
   private ReadSliceError FinishField (StandardField field) {

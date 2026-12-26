@@ -55,7 +55,7 @@ public sealed class SliceTestContext : IDisposable {
   );
 
   public string GetSlicePath (SliceId id) {
-    string text = id.Format ();
+    string text = id.ToString ();
 
     return System.IO.Path.Combine (
       System.IO.Path.Combine (

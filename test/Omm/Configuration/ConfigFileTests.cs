@@ -45,7 +45,7 @@ public sealed class ConfigFileTests {
   }
 
   [Fact]
-  public void TryLoadDefaultAppend_UsesNegativeSentinelWhenAbsentOrInvalid () {
+  public void TryLoadDefaultAppend_UsesZeroSentinelWhenAbsentOrInvalid () {
     using var context = new SliceTestContext ();
     string? previous = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 
@@ -55,7 +55,7 @@ public sealed class ConfigFileTests {
       );
       var (missingAppend, missingError) =
         ConfigFile.TryLoadDefaultAppend ();
-      Assert.Equal (-1, (int)missingAppend);
+      Assert.Equal (0, (int)missingAppend);
       Assert.Equal (CreateSliceError.None, missingError);
 
       File.WriteAllText (
@@ -65,7 +65,7 @@ public sealed class ConfigFileTests {
         "OMM_CONFIG", context.ConfigPath
       );
       Assert.Equal (
-        ((SliceAppend)(-1), CreateSliceError.None),
+        (default (SliceAppend), CreateSliceError.None),
         ConfigFile.TryLoadDefaultAppend ()
       );
 
@@ -81,7 +81,7 @@ public sealed class ConfigFileTests {
         context.ConfigPath, "append: invalid\n", new UTF8Encoding (false)
       );
       Assert.Equal (
-        ((SliceAppend)(-1), CreateSliceError.ConfigMalformed),
+        (default (SliceAppend), CreateSliceError.ConfigMalformed),
         ConfigFile.TryLoadDefaultAppend ()
       );
     }

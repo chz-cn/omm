@@ -12,61 +12,29 @@ public enum SliceAppend {
 }
 
 public static class SliceAppendText {
-  private const string NoneText = "None";
-  private const string DividerText = "divider";
-  private const string TimestampText = "timestamp";
+  public const int MaxLength = 9;
 
-  public static bool TryParse (string? text, out SliceAppend append) {
-    if (text is null) {
-      append = default;
-      return false;
+  public static SliceAppend TryParse (ReadOnlySpan<byte> text)
+    => text.Length switch {
+      4 when text.SequenceEqual ("None"u8) => SliceAppend.None,
+      7 when text.SequenceEqual ("divider"u8) => SliceAppend.Divider,
+      9 when text.SequenceEqual ("timestamp"u8) => SliceAppend.Timestamp,
+      _ => default,
+    };
+
+  public static int TryFormatTo (SliceAppend append, Span<byte> destination) {
+    var text = append switch {
+      SliceAppend.None => "None"u8,
+      SliceAppend.Divider => "divider"u8,
+      SliceAppend.Timestamp => "timestamp"u8,
+      _ => default,
+    };
+
+    if (text.IsEmpty || text.Length > destination.Length) {
+      return 0;
     }
 
-    if (string.Equals (text, NoneText, StringComparison.Ordinal)) {
-      append = SliceAppend.None;
-      return true;
-    }
-
-    if (string.Equals (text, DividerText, StringComparison.Ordinal)) {
-      append = SliceAppend.Divider;
-      return true;
-    }
-
-    if (string.Equals (
-      text, TimestampText, StringComparison.Ordinal
-    )) {
-      append = SliceAppend.Timestamp;
-      return true;
-    }
-
-    append = default;
-    return false;
+    text.CopyTo (destination);
+    return text.Length;
   }
-
-  public static bool TryParse (ReadOnlySpan<byte> text, out SliceAppend append) {
-    if (text.SequenceEqual ("None"u8)) {
-      append = SliceAppend.None;
-      return true;
-    }
-
-    if (text.SequenceEqual ("divider"u8)) {
-      append = SliceAppend.Divider;
-      return true;
-    }
-
-    if (text.SequenceEqual ("timestamp"u8)) {
-      append = SliceAppend.Timestamp;
-      return true;
-    }
-
-    append = default;
-    return false;
-  }
-
-  public static string? TryFormat (SliceAppend append) => append switch {
-    SliceAppend.None => NoneText,
-    SliceAppend.Divider => DividerText,
-    SliceAppend.Timestamp => TimestampText,
-    _ => null,
-  };
 }

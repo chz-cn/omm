@@ -38,23 +38,17 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
   public SliceAppend? Append { get; }
 
   public int TryFormatTo (Span<byte> destination) {
-    ReadOnlySpan<byte> append_text = default;
-    var append = this.Append;
-    bool has_append = append.HasValue;
+    Span<byte> append_text = stackalloc byte[SliceAppendText.MaxLength];
+    int append_length = 0;
+    bool has_append = this.Append.HasValue;
 
-    if (append is SliceAppend value) {
-      switch (value) {
-        case SliceAppend.None:
-          append_text = "None"u8;
-          break;
-        case SliceAppend.Divider:
-          append_text = "divider"u8;
-          break;
-        case SliceAppend.Timestamp:
-          append_text = "timestamp"u8;
-          break;
-        default:
-          return 0;
+    if (has_append) {
+      append_length = SliceAppendText.TryFormatTo (
+        this.Append.GetValueOrDefault (), append_text
+      );
+
+      if (append_length is 0) {
+        return 0;
       }
     }
 
@@ -66,11 +60,12 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
       return 0;
     }
 
-    int required = 4 + 10 + this.Identity.Length + 1
-      + 9 + created_length + 1;
+    int required = "---\n"u8.Length
+      + "identity: "u8.Length + this.Identity.Length + 1
+      + "created: "u8.Length + created_length + 1;
 
     if (has_append) {
-      required += 8 + append_text.Length + 1;
+      required += "append: "u8.Length + append_length + 1;
     }
 
     if (destination.Length < required) {
@@ -90,13 +85,9 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
     );
 
     if (has_append) {
-      offset += SliceHeaderFormat.WriteLiteral (
-        destination[offset..], "append: "u8
+      offset += SliceHeaderFormat.WriteBytesField (
+        destination[offset..], "append: "u8, append_text[..append_length]
       );
-      offset += SliceHeaderFormat.WriteLiteral (
-        destination[offset..], append_text
-      );
-      destination[offset++] = (byte)'\n';
     }
 
     return offset;
@@ -153,9 +144,10 @@ public readonly struct ArchivedSliceMeta : IEquatable<ArchivedSliceMeta> {
       return 0;
     }
 
-    int required = 4 + 10 + this.Identity.Length + 1
-      + 9 + created_length + 1
-      + 10 + archived_length + 1;
+    int required = "---\n"u8.Length
+      + "identity: "u8.Length + this.Identity.Length + 1
+      + "created: "u8.Length + created_length + 1
+      + "archived: "u8.Length + archived_length + 1;
 
     if (destination.Length < required) {
       return 0;

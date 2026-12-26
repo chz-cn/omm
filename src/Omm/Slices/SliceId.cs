@@ -3,51 +3,24 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Security.Cryptography;
 
 namespace Omm.Slices;
 
-public readonly struct SliceId : IEquatable<SliceId> {
+public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
   private const byte Hyphen = (byte)'-';
 
-  private readonly ulong _high;
-  private readonly ulong _low;
+  private readonly ulong _high = high;
+  private readonly ulong _low = low;
 
-  public SliceId (ulong high, ulong low) {
-    this._high = high;
-    this._low = low;
-  }
-
-  public bool IsValid {
-    get {
-      Span<byte> bytes = stackalloc byte[16];
-      this.WriteBytes (bytes);
-
-      return (bytes[6] & 0xF0) == 0x40
-        && (bytes[8] & 0xC0) == 0x80;
-    }
-  }
-
-  public Guid Value {
-    get {
-      Span<byte> bytes = stackalloc byte[16];
-      Span<byte> guidBytes = stackalloc byte[16];
-
-      this.WriteBytes (bytes);
-      guidBytes[0] = bytes[3];
-      guidBytes[1] = bytes[2];
-      guidBytes[2] = bytes[1];
-      guidBytes[3] = bytes[0];
-      guidBytes[4] = bytes[5];
-      guidBytes[5] = bytes[4];
-      guidBytes[6] = bytes[7];
-      guidBytes[7] = bytes[6];
-      bytes[8..].CopyTo (guidBytes[8..]);
-
-      return new Guid (guidBytes);
-    }
-  }
+  public bool IsValid
+    => ((byte)(this._high >> 8) & 0xF0) is 0x40
+    && ((byte)(this._low >> 56) & 0xC0) is 0x80;
 
   public static SliceId New () {
     Span<byte> bytes = stackalloc byte[16];
@@ -59,113 +32,166 @@ public readonly struct SliceId : IEquatable<SliceId> {
     return FromBytes (bytes);
   }
 
-  public static bool TryParse (ReadOnlySpan<byte> text, out SliceId id) {
-    id = default;
-
+  public static SliceId TryParse (ReadOnlySpan<byte> text) {
     if (text.Length is not 36) {
+      return default;
+    }
+
+    if (text[8] is not Hyphen
+      || text[13] is not Hyphen
+      || text[18] is not Hyphen
+      || text[23] is not Hyphen) {
+      return default;
+    }
+
+    Span<byte> tmp = stackalloc byte[32];
+    text[..8].CopyTo (tmp);
+    text.Slice (9, 4).CopyTo (tmp.Slice (8, 4));
+    text.Slice (14, 4).CopyTo (tmp.Slice (12, 4));
+    text.Slice (19, 4).CopyTo (tmp.Slice (16, 4));
+    text[24..].CopyTo (tmp[20..]);
+
+    var c = Vector256.LoadUnsafe (in tmp[0]);
+
+    var is_digit = Vector256.BitwiseAnd (
+      Vector256.GreaterThanOrEqual (c, Vector256.Create ((byte)'0')),
+      Vector256.LessThanOrEqual (c, Vector256.Create ((byte)'9'))
+    );
+
+    var is_lower = Vector256.BitwiseAnd (
+      Vector256.GreaterThanOrEqual (c, Vector256.Create ((byte)'a')),
+      Vector256.LessThanOrEqual (c, Vector256.Create ((byte)'f'))
+    );
+
+    if (Vector256.EqualsAny (is_digit | is_lower, Vector256<byte>.Zero)) {
+      return default;
+    }
+
+    var mask = c >>> 6;
+    var nib = Vector256.Add (
+      (mask << 3) + mask,
+      c & Vector256.Create ((byte)0x0F)
+    ).AsUInt16 ();
+
+    var lo = nib & Vector256.Create ((ushort)0x00FF);
+    var hi = nib >>> 8;
+    if (!BitConverter.IsLittleEndian) {
+      (lo, hi) = (hi, lo);
+    }
+
+    var narrowed = Vector256.Narrow ((lo << 4) | hi, Vector256<ushort>.Zero);
+
+    narrowed.GetLower ().StoreUnsafe (ref tmp[0]);
+
+    var id = FromBytes (tmp);
+
+    return id.IsValid switch {
+      true => id,
+      _ => default,
+    };
+  }
+
+  public static SliceId TryFromPath (ReadOnlySpan<char> path) {
+    if (path.IsEmpty) {
+      return default;
+    }
+
+    var file_name = Path.GetFileName (path);
+
+    if (file_name.Length is not 37 || file_name is not [
+        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
+        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
+        .., '.', 'm', 'd',
+      ]) {
+      return default;
+    }
+
+    var directory = Path.GetDirectoryName (path);
+    var bucket = Path.GetFileName (directory);
+    if (bucket is not [
+        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
+        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
+      ]) {
+      return default;
+    }
+
+    var parent = Path.GetFileName (Path.GetDirectoryName (directory));
+    if (parent is not "src") {
+      return default;
+    }
+
+    Span<byte> id = stackalloc byte[36];
+    id[0] = (byte)bucket[0];
+    id[1] = (byte)bucket[1];
+    id[2] = (byte)file_name[0];
+    id[3] = (byte)file_name[1];
+
+    var codes = MemoryMarshal.Cast<char, ushort> (file_name);
+    var lo = Vector256.LoadUnsafe (in codes[2]).AsUInt16 ();
+    var hi = Vector256.LoadUnsafe (in codes[2], 16).AsUInt16 ();
+
+    var non_ascii = (lo | hi) & Vector256.Create ((ushort)0xFF80);
+    if (non_ascii != Vector256<ushort>.Zero) {
+      return default;
+    }
+
+    Vector256.Narrow (lo, hi).StoreUnsafe (ref id[4]);
+
+    return TryParse (id);
+  }
+
+  public bool TryFormat (Span<char> destination) {
+    if (destination.Length < 36) {
       return false;
     }
+
+    var dst = MemoryMarshal.Cast<char, ushort> (destination);
+    dst[8] = Hyphen;
+    dst[13] = Hyphen;
+    dst[18] = Hyphen;
+    dst[23] = Hyphen;
 
     Span<byte> bytes = stackalloc byte[16];
-    int position = 0;
+    BinaryPrimitives.WriteUInt64BigEndian (bytes[..8], this._high);
+    BinaryPrimitives.WriteUInt64BigEndian (bytes[8..], this._low);
 
-    for (int index = 0; index < bytes.Length; index++) {
-      if (index is 4 or 6 or 8 or 10) {
-        if (text[position] != Hyphen) {
-          return false;
-        }
+    var uuid = Vector128.LoadUnsafe (ref bytes[0]);
+    var nibbles = Vector256.Create (
+      uuid >>> 4,
+      uuid & Vector128.Create ((byte)0x0F)
+    );
 
-        position++;
-      }
+    var ascii = nibbles + Vector256.Create ((byte)'0')
+      + Vector256.BitwiseAnd (
+        Vector256.GreaterThan (nibbles, Vector256.Create ((byte)9)),
+        Vector256.Create ((byte)39)
+      );
 
-      int high = HexValue (text[position]);
-      int low = HexValue (text[position + 1]);
-
-      if (high < 0 || low < 0) {
-        return false;
-      }
-
-      bytes[index] = (byte)((high << 4) | low);
-      position += 2;
+    var (hi, lo) = Vector256.Widen (ascii);
+    if (!BitConverter.IsLittleEndian) {
+      (lo, hi) = (hi, lo);
     }
 
-    if ((bytes[6] & 0xF0) != 0x40 || (bytes[8] & 0xC0) != 0x80) {
-      return false;
-    }
+    var packed = (hi | (lo << 8)).AsByte ();
 
-    id = FromBytes (bytes);
+    var (head, tail) = Vector256.Widen (packed);
+
+    head.GetLower ().StoreUnsafe (ref dst[0]);
+    head.GetUpper ().GetLower ().StoreUnsafe (ref dst[9]);
+    head.GetUpper ().GetUpper ().StoreUnsafe (ref dst[14]);
+    tail.GetLower ().GetLower ().StoreUnsafe (ref dst[19]);
+    tail.GetLower ().GetUpper ().StoreUnsafe (ref dst[24]);
+    tail.GetUpper ().StoreUnsafe (ref dst[28]);
+
     return true;
   }
 
-  public static bool TryParse (string? text, out SliceId id) {
-    id = default;
+  [MethodImpl (MethodImplOptions.AggressiveInlining)]
+  private static SliceId FromBytes (ReadOnlySpan<byte> bytes) {
+    ulong high = BinaryPrimitives.ReadUInt64BigEndian (bytes[..8]);
+    ulong low = BinaryPrimitives.ReadUInt64BigEndian (bytes[8..]);
 
-    if (text is null || text.Length is not 36) {
-      return false;
-    }
-
-    Span<byte> bytes = stackalloc byte[36];
-
-    for (int index = 0; index < bytes.Length; index++) {
-      char value = text[index];
-
-      if (value > 0x7F) {
-        return false;
-      }
-
-      bytes[index] = (byte)value;
-    }
-
-    return TryParse (bytes, out id);
-  }
-
-  public static bool TryFromPath (string? path, out SliceId id) {
-    id = default;
-
-    if (string.IsNullOrWhiteSpace (path)) {
-      return false;
-    }
-
-    try {
-      string? directory = Path.GetDirectoryName (path);
-      string fileName = Path.GetFileName (path);
-
-      if (directory is null
-        || !fileName.EndsWith (".md", StringComparison.Ordinal)) {
-        return false;
-      }
-
-      string? bucket = Path.GetFileName (directory);
-      string? parent = Path.GetFileName (
-        Path.GetDirectoryName (directory)
-      );
-
-      if (bucket is null || bucket.Length is not 2) {
-        return false;
-      }
-
-      if (!string.Equals (
-        parent, "src", StringComparison.Ordinal
-      )) {
-        return false;
-      }
-
-      string candidate = bucket + fileName[..^3];
-
-      return TryParse (candidate, out id);
-    }
-    catch (ArgumentException) {
-      return false;
-    }
-    catch (NotSupportedException) {
-      return false;
-    }
-    catch (PathTooLongException) {
-      return false;
-    }
-    catch (IOException) {
-      return false;
-    }
+    return new (high, low);
   }
 
   public bool Equals (SliceId other)
@@ -174,57 +200,14 @@ public readonly struct SliceId : IEquatable<SliceId> {
   public override bool Equals (object? obj)
     => obj is SliceId other && this.Equals (other);
 
-  public override int GetHashCode () => HashCode.Combine (this._high, this._low);
+  public override int GetHashCode ()
+    => HashCode.Combine (this._high, this._low);
 
-  public override string ToString () => this.Format ();
-
-  public string Format () {
+  public override string ToString () {
     Span<char> chars = stackalloc char[36];
-    this.WriteCanonical (chars);
+    bool formatted = this.TryFormat (chars);
 
-    return new string (chars);
-  }
-
-  public void WriteCanonical (Span<char> destination) {
-    Span<byte> bytes = stackalloc byte[16];
-    this.WriteBytes (bytes);
-
-    int position = 0;
-
-    for (int index = 0; index < bytes.Length; index++) {
-      if (index is 4 or 6 or 8 or 10) {
-        destination[position++] = '-';
-      }
-
-      destination[position++] = HexChar (bytes[index] >> 4);
-      destination[position++] = HexChar (bytes[index] & 0x0F);
-    }
-  }
-
-  private static SliceId FromBytes (ReadOnlySpan<byte> bytes) {
-    ulong high = BinaryPrimitives.ReadUInt64BigEndian (bytes[..8]);
-    ulong low = BinaryPrimitives.ReadUInt64BigEndian (bytes[8..]);
-
-    return new SliceId (high, low);
-  }
-
-  private static int HexValue (byte value) {
-    if (value is >= (byte)'0' and <= (byte)'9') {
-      return value - '0';
-    }
-
-    if (value is >= (byte)'a' and <= (byte)'f') {
-      return (value - 'a') + 10;
-    }
-
-    return -1;
-  }
-
-  private static char HexChar (int value)
-    => (char)(value < 10 ? '0' + value : ('a' + value) - 10);
-
-  private void WriteBytes (Span<byte> destination) {
-    BinaryPrimitives.WriteUInt64BigEndian (destination[..8], this._high);
-    BinaryPrimitives.WriteUInt64BigEndian (destination[8..], this._low);
+    Debug.Assert (formatted);
+    return new (chars);
   }
 }

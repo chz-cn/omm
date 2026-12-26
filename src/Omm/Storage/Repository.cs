@@ -129,29 +129,9 @@ public readonly struct Repository (string root) {
       return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
-    if (!SliceId.TryParse (uuid, out var id)) {
-      return new ReadSliceResult (ReadSliceError.InvalidUuid);
-    }
+    var id = SliceId.TryParse (uuid);
 
-    return this.ReadSliceCore (id, largeFile: false);
-  }
-
-  public ReadSliceResult ReadSlice (string? uuid) {
-    if (!this.IsOpened) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return new ReadSliceResult (ReadSliceError.IoFailure);
-    }
-
-    if (!SliceId.TryParse (uuid, out var id)) {
+    if (!id.IsValid) {
       return new ReadSliceResult (ReadSliceError.InvalidUuid);
     }
 
@@ -195,29 +175,9 @@ public readonly struct Repository (string root) {
       return new ReadSliceResult (ReadSliceError.IoFailure);
     }
 
-    if (!SliceId.TryParse (uuid, out var id)) {
-      return new ReadSliceResult (ReadSliceError.InvalidUuid);
-    }
+    var id = SliceId.TryParse (uuid);
 
-    return this.ReadSliceCore (id, largeFile: true);
-  }
-
-  public ReadSliceResult ReadSliceLarge (string? uuid) {
-    if (!this.IsOpened) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotOpened);
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
-      return new ReadSliceResult (ReadSliceError.RepositoryNotFound);
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return new ReadSliceResult (ReadSliceError.IoFailure);
-    }
-
-    if (!SliceId.TryParse (uuid, out var id)) {
+    if (!id.IsValid) {
       return new ReadSliceResult (ReadSliceError.InvalidUuid);
     }
 
@@ -262,30 +222,9 @@ public readonly struct Repository (string root) {
       return AppendSliceError.IoFailure;
     }
 
-    if (!SliceId.TryParse (uuid, out var id)) {
-      return AppendSliceError.InvalidUuid;
-    }
+    var id = SliceId.TryParse (uuid);
 
-    return this.AppendCore (id, writer, content);
-  }
-
-  public AppendSliceError Append (
-    string? uuid, string? writer, ReadOnlySpan<byte> content) {
-    if (!this.IsOpened) {
-      return AppendSliceError.RepositoryNotOpened;
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
-      return AppendSliceError.RepositoryNotFound;
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return AppendSliceError.IoFailure;
-    }
-
-    if (!SliceId.TryParse (uuid, out var id)) {
+    if (!id.IsValid) {
       return AppendSliceError.InvalidUuid;
     }
 
@@ -330,29 +269,9 @@ public readonly struct Repository (string root) {
       return ArchiveSliceError.IoFailure;
     }
 
-    if (!SliceId.TryParse (uuid, out var id)) {
-      return ArchiveSliceError.InvalidUuid;
-    }
+    var id = SliceId.TryParse (uuid);
 
-    return this.ArchiveCore (id);
-  }
-
-  public ArchiveSliceError Archive (string? uuid) {
-    if (!this.IsOpened) {
-      return ArchiveSliceError.RepositoryNotOpened;
-    }
-
-    var rootStatus = this.GetRootStatus ();
-
-    if (rootStatus is RepositoryRootStatus.Missing) {
-      return ArchiveSliceError.RepositoryNotFound;
-    }
-
-    if (rootStatus is RepositoryRootStatus.IoFailure) {
-      return ArchiveSliceError.IoFailure;
-    }
-
-    if (!SliceId.TryParse (uuid, out var id)) {
+    if (!id.IsValid) {
       return ArchiveSliceError.InvalidUuid;
     }
 
@@ -466,8 +385,8 @@ public readonly struct Repository (string root) {
   }
 
   public static (string Link, GenerateLinkError Error) GenerateLink (
-    string? repositoryId, SliceId id) {
-    if (repositoryId is null || !IsValidRepositoryId (repositoryId)) {
+    string? repository_id, SliceId id) {
+    if (repository_id is null || !IsValidRepositoryId (repository_id)) {
       return ("", GenerateLinkError.RepositoryIdInvalid);
     }
 
@@ -475,7 +394,7 @@ public readonly struct Repository (string root) {
       return ("", GenerateLinkError.InvalidUuid);
     }
 
-    return (BuildLink (repositoryId, id), GenerateLinkError.None);
+    return (BuildLink (repository_id, id), GenerateLinkError.None);
   }
 
   public override string ToString ()
@@ -1183,12 +1102,12 @@ public readonly struct Repository (string root) {
     count++;
   }
 
-  private static string BuildLink (string repositoryId, SliceId id) {
+  private static string BuildLink (string repository_id, SliceId id) {
     Span<char> chars = stackalloc char[36];
 
-    id.WriteCanonical (chars);
+    _ = id.TryFormat (chars);
 
-    return $"omm://{repositoryId}/s/{chars}";
+    return $"omm://{repository_id}/s/{chars}";
   }
 
   private static bool IsDefinedAppend (SliceAppend append)
@@ -1278,13 +1197,13 @@ public readonly struct Repository (string root) {
   private string GetSlicePath (SliceId id) {
     Span<char> chars = stackalloc char[36];
 
-    id.WriteCanonical (chars);
-
-    string text = new (chars);
+    _ = id.TryFormat (chars);
 
     return Path.Combine (
-      Path.Combine (this.Root, SourceDirectoryName, text[..2]),
-      text[2..] + ".md"
+      this.Root,
+      SourceDirectoryName,
+      new (chars[..2]),
+      $"{chars[2..]}.md"
     );
   }
 

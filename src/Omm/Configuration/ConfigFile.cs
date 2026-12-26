@@ -284,10 +284,14 @@ public static class ConfigFile {
       }
 
       if (this._is_append) {
-        if (this._value.IsOverflowed
-          || !SliceAppendText.TryParse (
-            this._value.Value, out var append
-          )) {
+        if (this._value.IsOverflowed) {
+          this.Fail ();
+          return;
+        }
+
+        var append = SliceAppendText.TryParse (this._value.Value);
+
+        if (append is 0) {
           this.Fail ();
           return;
         }

@@ -59,7 +59,9 @@ public static class RepositoryMapTests {
 
   public static SliceId FixedId {
     get {
-      Assert.True (SliceId.TryParse (FixedUuid, out var id));
+      var id = SliceId.TryParse (Encoding.UTF8.GetBytes (FixedUuid));
+
+      Assert.True (id.IsValid);
       return id;
     }
   }
