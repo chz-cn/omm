@@ -95,9 +95,10 @@ public static class Link {
   }
 
   private static ReadMapError CheckRoot (string root)
-    => Directory.Exists (root)
-      ? ReadMapError.None
-      : ReadMapError.RepositoryNotFound;
+    => Directory.Exists (root) switch {
+      true => ReadMapError.None,
+      false => ReadMapError.RepositoryNotFound,
+    };
 
   private static (Dict Entries, ReadMapError Error) ReadMapFile (
     string root) {
@@ -281,8 +282,9 @@ public static class Link {
       separator + 1, line.Length - separator - 1
     );
 
-    return entries.TryAdd (id, mapInfo)
-      ? ReadMapError.None
-      : ReadMapError.DuplicateRepositoryId;
+    return entries.TryAdd (id, mapInfo) switch {
+      true => ReadMapError.None,
+      false => ReadMapError.DuplicateRepositoryId,
+    };
   }
 }

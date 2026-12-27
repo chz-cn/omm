@@ -183,7 +183,10 @@ public readonly struct Atomic {
   public static uint TryGetLength (SafeFileHandle handle) {
     long length = RandomAccess.GetLength (handle);
 
-    return length is > 0 and <= uint.MaxValue ? (uint)length : 0;
+    return (length is > 0 and <= uint.MaxValue) switch {
+      true => (uint)length,
+      false => 0,
+    };
   }
 
   public static bool TryWrite (
@@ -243,16 +246,18 @@ public readonly struct Atomic {
   private static bool IsLockContention (IOException exception) {
     int code = exception.HResult & 0xFFFF;
 
-    return OperatingSystem.IsWindows ()
-      ? code is 0x20 or 0x21
-      : code is 0x0B;
+    return OperatingSystem.IsWindows () switch {
+      true => code is 0x20 or 0x21,
+      false => code is 0x0B,
+    };
   }
 
   private static bool IsAlreadyExists (IOException exception) {
     int code = exception.HResult & 0xFFFF;
 
-    return OperatingSystem.IsWindows ()
-      ? code is 0x50 or 0xB7
-      : code is 0x11;
+    return OperatingSystem.IsWindows () switch {
+      true => code is 0x50 or 0xB7,
+      false => code is 0x11,
+    };
   }
 }

@@ -136,9 +136,10 @@ public static class ConfigFile {
   private static (string Path, CreateSliceError Error) TryGetConfigPath () {
     string? path = PathRules.TryGetFullPath (GetConfigPath ());
 
-    return path is null
-      ? ("", CreateSliceError.ConfigPathInvalid)
-      : (path, CreateSliceError.None);
+    return (path is null) switch {
+      true => ("", CreateSliceError.ConfigPathInvalid),
+      false => (path, CreateSliceError.None),
+    };
   }
 
   private ref struct ConfigParser {

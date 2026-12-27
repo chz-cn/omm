@@ -45,6 +45,31 @@ statements, so keep the tree clean with
 `dotnet format Omm.slnx --severity info --verify-no-changes` (see
 [.NET CLI practices](../dotnet-cli.md)).
 
+## Switch expressions over ternaries
+
+Do not use the ternary conditional (`?:`) operator. Write the choice as a
+switch expression instead: a `true`/`false` switch for a boolean, or a
+pattern switch when the value has named cases.
+
+```csharp
+string path = exists switch {
+  true => full,
+  false => fallback,
+};
+
+Status status = code switch {
+  Code.Ok => Status.Ready,
+  Code.Busy => Status.Waiting,
+  _ => default,
+};
+```
+
+A ternary hides which branch is the usual case and nests badly, while a
+switch lists every branch at the same indentation. Always expand the switch
+expression across lines, one arm per line, and keep the trailing comma
+after the last arm, as required by
+[C# formatting](../../format/csharp.md).
+
 ## Equality
 
 Do not add equality operators to value types; use `IEquatable<T>` and named

@@ -52,9 +52,10 @@ public ref struct KeyParser {
       if (unit is ' ' or '\n') {
         this._pending_colon = false;
         this._pending_spaces = 0;
-        return this._length > 0
-          ? KeyFeedOutcome.Complete
-          : KeyFeedOutcome.Malformed;
+        return (this._length > 0) switch {
+          true => KeyFeedOutcome.Complete,
+          false => KeyFeedOutcome.Malformed,
+        };
       }
 
       if (!this.CommitPendingColon ()) {
@@ -70,9 +71,10 @@ public ref struct KeyParser {
     }
 
     if (unit is '\n') {
-      return this._length is 0
-        ? KeyFeedOutcome.BlankLine
-        : KeyFeedOutcome.Malformed;
+      return (this._length is 0) switch {
+        true => KeyFeedOutcome.BlankLine,
+        false => KeyFeedOutcome.Malformed,
+      };
     }
 
     if (unit is ' ') {
@@ -87,9 +89,10 @@ public ref struct KeyParser {
       return KeyFeedOutcome.Malformed;
     }
 
-    return this.AppendKeyUnit (unit)
-      ? KeyFeedOutcome.Continue
-      : KeyFeedOutcome.Malformed;
+    return this.AppendKeyUnit (unit) switch {
+      true => KeyFeedOutcome.Continue,
+      false => KeyFeedOutcome.Malformed,
+    };
   }
 
   public readonly bool TryGetKey (out ReadOnlySpan<byte> key) {
@@ -110,14 +113,16 @@ public ref struct KeyParser {
   };
 
   private static bool IsControlUnit (int unit)
-    => unit < 0x80
-      ? unit is < 0x20 or 0x7F
-      : Rune.IsControl (new Rune (unit));
+    => (unit < 0x80) switch {
+      true => unit is < 0x20 or 0x7F,
+      false => Rune.IsControl (new Rune (unit)),
+    };
 
   private static bool IsWhiteSpaceUnit (int unit)
-    => unit < 0x80
-      ? unit is ' ' or '\t' or '\n' or '\v' or '\f' or '\r'
-      : Rune.IsWhiteSpace (new Rune (unit));
+    => (unit < 0x80) switch {
+      true => unit is ' ' or '\t' or '\n' or '\v' or '\f' or '\r',
+      false => Rune.IsWhiteSpace (new Rune (unit)),
+    };
 
   private bool CommitPendingColon () {
     if (!this.FlushPendingSpaces ()) {

@@ -35,7 +35,10 @@ public static class PathRules {
       return null;
     }
 
-    return IsValidFullPath (full_path) ? full_path : null;
+    return IsValidFullPath (full_path) switch {
+      true => full_path,
+      false => null,
+    };
   }
 
   private static bool IsValidFullPath (string path)

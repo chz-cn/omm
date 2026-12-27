@@ -258,9 +258,10 @@ file ref struct Parser {
   public SliceFrontMatterLayout ToLayout () {
     if (this._status is not ParserStatus.Closed) {
       return new SliceFrontMatterLayout (
-        this._status is ParserStatus.Error
-          ? this._error
-          : ReadSliceError.FrontMatterMissing
+        (this._status is ParserStatus.Error) switch {
+          true => this._error,
+          false => ReadSliceError.FrontMatterMissing,
+        }
       );
     }
 
@@ -336,16 +337,18 @@ file ref struct Parser {
     }
 
     if (text.IsEmpty) {
-      return is_archived
-        ? ReadSliceError.ArchivedEmpty
-        : ReadSliceError.FrontMatterMissing;
+      return is_archived switch {
+        true => ReadSliceError.ArchivedEmpty,
+        false => ReadSliceError.FrontMatterMissing,
+      };
     }
 
     timestamp = Timestamp.TryParse (text);
 
-    return timestamp == default
-      ? ReadSliceError.TimestampInvalid
-      : ReadSliceError.None;
+    return (timestamp == default) switch {
+      true => ReadSliceError.TimestampInvalid,
+      false => ReadSliceError.None,
+    };
   }
 
   private static ReadSliceError ParseAppend (
@@ -359,9 +362,10 @@ file ref struct Parser {
 
     append = SliceAppendText.TryParse (value.Value);
 
-    return append is 0
-      ? ReadSliceError.AppendInvalid
-      : ReadSliceError.None;
+    return (append is 0) switch {
+      true => ReadSliceError.AppendInvalid,
+      false => ReadSliceError.None,
+    };
   }
 
   private ReadSliceError FinishField (StandardField field) {

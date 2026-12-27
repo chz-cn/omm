@@ -128,9 +128,10 @@ public readonly struct Repository (string root) {
     }
 
     var fields = layout.Fields;
-    var read_error = layout.Error is ReadSliceError.None
-      ? fields.Validate ()
-      : layout.Error;
+    var read_error = (layout.Error is ReadSliceError.None) switch {
+      true => fields.Validate (),
+      false => layout.Error,
+    };
 
     if (read_error is not ReadSliceError.None) {
       return read_error switch {
@@ -183,9 +184,10 @@ public readonly struct Repository (string root) {
       return AppendSliceError.NotAppendMode;
     }
 
-    var timestamp = fields.Append is SliceAppend.Timestamp
-      ? Timestamp.Now ()
-      : default;
+    var timestamp = (fields.Append is SliceAppend.Timestamp) switch {
+      true => Timestamp.Now (),
+      false => default,
+    };
     Span<byte> suffix = stackalloc byte[SliceAppendText.MaxSuffixLength];
     int suffix_length = SliceAppendText.TryFormatSuffix (
       fields.Append, timestamp, suffix
@@ -269,9 +271,10 @@ public readonly struct Repository (string root) {
 
       using var source = source_handle;
       var layout = SliceFrontMatter.ReadFileLayout (source);
-      var validation = layout.Error is ReadSliceError.None
-        ? this.ValidateFrontMatter (layout.Fields, id)
-        : new ReadSliceResult (layout.Error);
+      var validation = (layout.Error is ReadSliceError.None) switch {
+        true => this.ValidateFrontMatter (layout.Fields, id),
+        false => new ReadSliceResult (layout.Error),
+      };
 
       if (validation.Error is not ReadSliceError.None) {
         return validation.Error switch {
@@ -447,7 +450,10 @@ public readonly struct Repository (string root) {
         return new ((CreateSliceError)(-1));
     }
 
-    string? exposed_path = SliceAppendText.IsDefined (append) ? null : path;
+    string? exposed_path = SliceAppendText.IsDefined (append) switch {
+      true => null,
+      false => path,
+    };
     return new (meta, exposed_path);
   }
 
@@ -475,9 +481,10 @@ public readonly struct Repository (string root) {
     }
 
     using var source = source_handle;
-    var layout = large_file
-      ? SliceFrontMatter.ReadLargeFileLayout (source)
-      : SliceFrontMatter.ReadFileLayout (source);
+    var layout = large_file switch {
+      true => SliceFrontMatter.ReadLargeFileLayout (source),
+      false => SliceFrontMatter.ReadFileLayout (source),
+    };
 
     if (layout.Error is not ReadSliceError.None) {
       return new (layout.Error);

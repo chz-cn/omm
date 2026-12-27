@@ -37,13 +37,27 @@ string profile = Environment.GetFolderPath (
 
 Put a trailing comma after the last element of any comma-separated list that
 is expanded across lines: collection expressions, array initializers, object
-initializers, and similar element lists. Single-line lists stay without one.
+initializers, switch expression arms, and similar element lists. The last
+property is no exception: keep the comma after the final property of an
+object initializer even though nothing follows it. Single-line lists stay
+without one.
 
 ```csharp
 ReadOnlySpan<string> valid_ids = [
   "project",
   "a-b.c:d",
 ];
+
+Entry entry = new () {
+  Title = title,
+  Identity = identity,
+};
+
+Status status = code switch {
+  Code.Ok => Status.Ready,
+  Code.Busy => Status.Waiting,
+  _ => default,
+};
 
 ReadOnlySpan<string> single = ["project", "a-b.c:d"];
 ```
@@ -73,6 +87,18 @@ ternary (`?:`) expressions. A ternary grows easily and reversed branches are
 hard to spot in review, while a switch states every branch plainly.
 `IDE0045` and `IDE0046` are suppressed because the IDE pushes conditional
 expressions against this rule.
+
+Always expand a switch expression, including the boolean `true`/`false`
+form: keep the opening `{` on the line of the switched value, put each arm
+on its own line, and end with a trailing comma. Do not compress it onto one
+line such as `exists switch { true => name, false => fallback }`.
+
+```csharp
+string owner = exists switch {
+  true => name,
+  false => fallback,
+};
+```
 
 ## Pattern expressions
 
