@@ -18,11 +18,9 @@ public struct LineTracker {
 
   public uint LineStart { get; private set; }
 
-  public void Advance () => this.Position++;
+  public void Advance () => this.Position += 1;
 
-  public void StartNewLine () {
-    this._at_line_start = true;
-  }
+  public void StartNewLine () => this._at_line_start = true;
 
   public void BeginLine () {
     if (this._at_line_start) {
@@ -31,6 +29,6 @@ public struct LineTracker {
     }
   }
 
-  public readonly LineRange LineRange (uint endExclusive)
-    => new (this.LineStart, endExclusive);
+  public readonly LineRange LineRange (uint end_exclusive)
+    => new (this.LineStart, end_exclusive);
 }

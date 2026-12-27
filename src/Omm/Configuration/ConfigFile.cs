@@ -41,11 +41,10 @@ public static class ConfigFile {
       );
       long length = RandomAccess.GetLength (handle);
 
-      if (length >= MaxConfigFileLength) {
-        return (default, CreateSliceError.ConfigTooLarge);
-      }
-
-      return ReadAppend (handle, length);
+      return (length >= MaxConfigFileLength) switch {
+        true => (default, CreateSliceError.ConfigTooLarge),
+        false => ReadAppend (handle, length),
+      };
     }
     catch (FileNotFoundException) {
       return (default, CreateSliceError.None);
@@ -108,11 +107,10 @@ public static class ConfigFile {
   public static string GetConfigPath () {
     string? configured = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 
-    if (!string.IsNullOrEmpty (configured)) {
-      return configured;
-    }
-
-    return GetDefaultConfigPath ();
+    return string.IsNullOrEmpty (configured) switch {
+      true => GetDefaultConfigPath (),
+      false => configured,
+    };
   }
 
   private static string GetDefaultConfigPath () {
@@ -137,7 +135,7 @@ public static class ConfigFile {
     string? path = PathRules.TryGetFullPath (GetConfigPath ());
 
     return (path is null) switch {
-      true => ("", CreateSliceError.ConfigPathInvalid),
+      true => (null!, CreateSliceError.ConfigPathInvalid),
       false => (path, CreateSliceError.None),
     };
   }
@@ -170,7 +168,7 @@ public static class ConfigFile {
     public void Feed (ReadOnlySpan<byte> bytes) {
       for (int index = 0;
         index < bytes.Length && this._error is CreateSliceError.None;
-        index++) {
+        index += 1) {
         this.ProcessByte (bytes[index]);
       }
     }
@@ -230,11 +228,11 @@ public static class ConfigFile {
         case KeyFeedOutcome.Continue:
           return;
         case KeyFeedOutcome.Complete:
-          bool isAppend = this._key.TryGetKey (
+          bool is_append = this._key.TryGetKey (
             out var key
           ) && key.SequenceEqual ("append"u8);
 
-          if (isAppend) {
+          if (is_append) {
             if (this._append_seen) {
               this.Fail ();
               return;
@@ -243,7 +241,7 @@ public static class ConfigFile {
             this._append_seen = true;
           }
 
-          this._is_append = isAppend;
+          this._is_append = is_append;
           this._value.Reset ();
           this._in_value = true;
           this.ProcessValueUnit (unit);

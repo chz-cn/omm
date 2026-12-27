@@ -223,7 +223,7 @@ file ref struct Parser {
   public void Feed (ReadOnlySpan<byte> bytes) {
     for (int index = 0;
       index < bytes.Length && this._status is ParserStatus.NeedMore;
-      index++) {
+      index += 1) {
       this.ProcessByte (bytes[index]);
 
       if (this._status is ParserStatus.NeedMore) {
@@ -434,7 +434,7 @@ file ref struct Parser {
       this._tracker.BeginLine ();
 
       if (value is (byte)'-') {
-        this._line_dashes++;
+        this._line_dashes += 1;
 
         if (this._line_dashes is 3) {
           this._phase = ParserPhase.AfterFence;
@@ -448,7 +448,7 @@ file ref struct Parser {
 
       this._line_dashes = 0;
 
-      for (int index = 0; index < dashes; index++) {
+      for (int index = 0; index < dashes; index += 1) {
         this.ProcessKeyUnit ('-');
 
         if (this._status is not ParserStatus.NeedMore) {
@@ -463,7 +463,7 @@ file ref struct Parser {
   private void ProcessOpening (byte value) {
     if (this._opening_dashes < 3) {
       if (value is (byte)'-') {
-        this._opening_dashes++;
+        this._opening_dashes += 1;
         return;
       }
 

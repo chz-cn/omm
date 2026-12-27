@@ -28,8 +28,11 @@ public void Create (
 Keep the closing parenthesis for each nested call on its own line:
 
 ```csharp
-string profile = Environment.GetFolderPath (
-  Environment.SpecialFolder.UserProfile
+var handle = File.OpenHandle (
+  this._path,
+  FileMode.Open,
+  FileAccess.Read,
+  FileShare.Read
 );
 ```
 
@@ -53,10 +56,10 @@ Entry entry = new () {
   Identity = identity,
 };
 
-Status status = code switch {
-  Code.Ok => Status.Ready,
-  Code.Busy => Status.Waiting,
-  _ => default,
+string message = error switch {
+  Error.None => "done",
+  Error.IoFailure => "i/o failure",
+  _ => "unknown",
 };
 
 ReadOnlySpan<string> single = ["project", "a-b.c:d"];
@@ -85,8 +88,9 @@ Keep guard clauses and clear `if`/`else` statements for early exits. Use
 `switch` for conditional values and multi-branch decisions; do not use
 ternary (`?:`) expressions. A ternary grows easily and reversed branches are
 hard to spot in review, while a switch states every branch plainly.
-`IDE0045` and `IDE0046` are suppressed because the IDE pushes conditional
-expressions against this rule.
+`IDE0045` and `IDE0046` suggest conditional expressions for if/else
+assignments and returns; write a `switch` statement instead of suppressing
+them.
 
 Always expand a switch expression, including the boolean `true`/`false`
 form: keep the opening `{` on the line of the switched value, put each arm
@@ -98,6 +102,22 @@ string owner = exists switch {
   true => name,
   false => fallback,
 };
+```
+
+## Increment and decrement
+
+Use `+= 1` and `-= 1` instead of the `++` and `--` operators: for loop
+iterators and standalone updates alike. Increase or decrease a value in place
+rather than relying on the result of the update expression; when the old value
+is needed in a larger expression, write the update as its own statement.
+
+```csharp
+for (int index = 0; index < count; index += 1) {
+  total += items[index];
+}
+
+buffer[offset] = value[index];
+offset += 1;
 ```
 
 ## Pattern expressions

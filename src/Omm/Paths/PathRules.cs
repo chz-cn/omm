@@ -54,12 +54,12 @@ public static class PathRules {
   private static bool HasOverlongComponent (string path) {
     int start = 0;
 
-    for (int index = 0; index <= path.Length; index++) {
-      bool isSeparator = index == path.Length
+    for (int index = 0; index <= path.Length; index += 1) {
+      bool is_separator = index == path.Length
         || path[index] == Path.DirectorySeparatorChar
         || path[index] == Path.AltDirectorySeparatorChar;
 
-      if (!isSeparator) {
+      if (!is_separator) {
         continue;
       }
 
@@ -83,13 +83,13 @@ public static class PathRules {
   }
 
   private static bool ContainsInvalidChar (string path) {
-    ReadOnlySpan<char> invalidPath = Path.GetInvalidPathChars ();
-    ReadOnlySpan<char> invalidName = Path.GetInvalidFileNameChars ();
+    ReadOnlySpan<char> invalid_path = Path.GetInvalidPathChars ();
+    ReadOnlySpan<char> invalid_name = Path.GetInvalidFileNameChars ();
 
-    for (int index = 0; index < path.Length; index++) {
+    for (int index = 0; index < path.Length; index += 1) {
       char value = path[index];
 
-      if (invalidPath.IndexOf (value) >= 0) {
+      if (invalid_path.IndexOf (value) >= 0) {
         return true;
       }
 
@@ -109,7 +109,7 @@ public static class PathRules {
       }
 
       if (value is not ('\\' or '/')
-        && invalidName.IndexOf (value) >= 0) {
+        && invalid_name.IndexOf (value) >= 0) {
         return true;
       }
     }

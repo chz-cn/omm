@@ -30,7 +30,7 @@ public struct Utf8Decoder {
       }
 
       this._codepoint = (this._codepoint << 6) | (value & 0x3F);
-      this._expected--;
+      this._expected -= 1;
       this._min = 0x80;
       this._max = 0xBF;
 
@@ -42,67 +42,62 @@ public struct Utf8Decoder {
       return Utf8FeedStatus.Codepoint;
     }
 
-    if (value < 0x80) {
-      codepoint = value;
-      return Utf8FeedStatus.Ascii;
-    }
+    switch (value) {
+      case < 0x80:
+        codepoint = value;
+        return Utf8FeedStatus.Ascii;
 
-    if (value is >= 0xC2 and <= 0xDF) {
-      this._expected = 1;
-      this._codepoint = value & 0x1F;
-      this._min = 0x80;
-      this._max = 0xBF;
-      return Utf8FeedStatus.NeedMore;
-    }
+      case >= 0xC2 and <= 0xDF:
+        this._expected = 1;
+        this._codepoint = value & 0x1F;
+        this._min = 0x80;
+        this._max = 0xBF;
+        return Utf8FeedStatus.NeedMore;
 
-    if (value is 0xE0) {
-      this._expected = 2;
-      this._codepoint = value & 0x0F;
-      this._min = 0xA0;
-      this._max = 0xBF;
-      return Utf8FeedStatus.NeedMore;
-    }
+      case 0xE0:
+        this._expected = 2;
+        this._codepoint = value & 0x0F;
+        this._min = 0xA0;
+        this._max = 0xBF;
+        return Utf8FeedStatus.NeedMore;
 
-    if (value is (>= 0xE1 and <= 0xEC) or 0xEE or 0xEF) {
-      this._expected = 2;
-      this._codepoint = value & 0x0F;
-      this._min = 0x80;
-      this._max = 0xBF;
-      return Utf8FeedStatus.NeedMore;
-    }
+      case (>= 0xE1 and <= 0xEC) or 0xEE or 0xEF:
+        this._expected = 2;
+        this._codepoint = value & 0x0F;
+        this._min = 0x80;
+        this._max = 0xBF;
+        return Utf8FeedStatus.NeedMore;
 
-    if (value is 0xED) {
-      this._expected = 2;
-      this._codepoint = value & 0x0F;
-      this._min = 0x80;
-      this._max = 0x9F;
-      return Utf8FeedStatus.NeedMore;
-    }
+      case 0xED:
+        this._expected = 2;
+        this._codepoint = value & 0x0F;
+        this._min = 0x80;
+        this._max = 0x9F;
+        return Utf8FeedStatus.NeedMore;
 
-    if (value is 0xF0) {
-      this._expected = 3;
-      this._codepoint = value & 0x07;
-      this._min = 0x90;
-      this._max = 0xBF;
-      return Utf8FeedStatus.NeedMore;
-    }
+      case 0xF0:
+        this._expected = 3;
+        this._codepoint = value & 0x07;
+        this._min = 0x90;
+        this._max = 0xBF;
+        return Utf8FeedStatus.NeedMore;
 
-    if (value is >= 0xF1 and <= 0xF3) {
-      this._expected = 3;
-      this._codepoint = value & 0x07;
-      this._min = 0x80;
-      this._max = 0xBF;
-      return Utf8FeedStatus.NeedMore;
-    }
+      case >= 0xF1 and <= 0xF3:
+        this._expected = 3;
+        this._codepoint = value & 0x07;
+        this._min = 0x80;
+        this._max = 0xBF;
+        return Utf8FeedStatus.NeedMore;
 
-    if (value is 0xF4) {
-      this._expected = 3;
-      this._codepoint = value & 0x07;
-      this._min = 0x80;
-      this._max = 0x8F;
-      return Utf8FeedStatus.NeedMore;
-    }
+      case 0xF4:
+        this._expected = 3;
+        this._codepoint = value & 0x07;
+        this._min = 0x80;
+        this._max = 0x8F;
+        return Utf8FeedStatus.NeedMore;
 
-    return Utf8FeedStatus.Invalid;
+      default:
+        return Utf8FeedStatus.Invalid;
+    }
   }
 }

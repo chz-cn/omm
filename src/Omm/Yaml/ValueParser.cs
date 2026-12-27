@@ -20,8 +20,7 @@ public ref struct ValueParser {
 
   public readonly bool IsOverflowed => this._overflow;
 
-  public readonly ReadOnlySpan<byte> Value
-    => this._capture[..this._length];
+  public readonly ReadOnlySpan<byte> Value => this._capture[..this._length];
 
   public void Reset () {
     this._length = 0;
@@ -40,7 +39,7 @@ public ref struct ValueParser {
 
     if (unit is ' ') {
       if (this._length > 0) {
-        this._pending_spaces++;
+        this._pending_spaces += 1;
       }
 
       return false;
@@ -56,7 +55,7 @@ public ref struct ValueParser {
 
       this._pending_spaces = 0;
 
-      for (uint index = 0; index < count; index++) {
+      for (uint index = 0; index < count; index += 1) {
         this.AppendByte ((byte)' ');
       }
     }
@@ -74,6 +73,7 @@ public ref struct ValueParser {
       return;
     }
 
-    this._capture[this._length++] = value;
+    this._capture[this._length] = value;
+    this._length += 1;
   }
 }

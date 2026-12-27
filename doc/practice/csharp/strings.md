@@ -23,7 +23,7 @@ allocate intermediate strings and hide the shape of the result.
 
 ```csharp
 string expected = $"omm://{repository_id}/s/{id}";
-string frontMatter = """
+string front_matter = """
   ---
   id: 550e8400-e29b-41d4-a716-446655440000
   ---

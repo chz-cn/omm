@@ -16,7 +16,7 @@ public static class Timestamp {
   private static long _ticks;
   private static long _stamp;
 
-  private static ReadOnlySpan<byte> TwoDigit
+  private static ReadOnlySpan<byte> _two_digit
     => "00010203040506070809"u8
     + "10111213141516171819"u8
     + "20212223242526272829"u8
@@ -49,42 +49,42 @@ public static class Timestamp {
   }
 
   public static void Format (DateTime time, scoped ref byte start) {
-    ref byte LUT = ref Unsafe.AsRef (in TwoDigit.GetPinnableReference ());
+    ref byte lut = ref Unsafe.AsRef (in _two_digit.GetPinnableReference ());
 
     var (century, year) = Math.DivRem (time.Year, 100);
 
     century *= 2;
-    start = Unsafe.Add (ref LUT, century);
-    Unsafe.Add (ref start, 1) = Unsafe.Add (ref LUT, century + 1);
+    start = Unsafe.Add (ref lut, century);
+    Unsafe.Add (ref start, 1) = Unsafe.Add (ref lut, century + 1);
 
     year *= 2;
-    Unsafe.Add (ref start, 2) = Unsafe.Add (ref LUT, year);
-    Unsafe.Add (ref start, 3) = Unsafe.Add (ref LUT, year + 1);
+    Unsafe.Add (ref start, 2) = Unsafe.Add (ref lut, year);
+    Unsafe.Add (ref start, 3) = Unsafe.Add (ref lut, year + 1);
     Unsafe.Add (ref start, 4) = (byte)'-';
 
     int month = time.Month * 2;
-    Unsafe.Add (ref start, 5) = Unsafe.Add (ref LUT, month);
-    Unsafe.Add (ref start, 6) = Unsafe.Add (ref LUT, month + 1);
+    Unsafe.Add (ref start, 5) = Unsafe.Add (ref lut, month);
+    Unsafe.Add (ref start, 6) = Unsafe.Add (ref lut, month + 1);
     Unsafe.Add (ref start, 7) = (byte)'-';
 
     int day = time.Day * 2;
-    Unsafe.Add (ref start, 8) = Unsafe.Add (ref LUT, day);
-    Unsafe.Add (ref start, 9) = Unsafe.Add (ref LUT, day + 1);
+    Unsafe.Add (ref start, 8) = Unsafe.Add (ref lut, day);
+    Unsafe.Add (ref start, 9) = Unsafe.Add (ref lut, day + 1);
     Unsafe.Add (ref start, 10) = (byte)'T';
 
     int hour = time.Hour * 2;
-    Unsafe.Add (ref start, 11) = Unsafe.Add (ref LUT, hour);
-    Unsafe.Add (ref start, 12) = Unsafe.Add (ref LUT, hour + 1);
+    Unsafe.Add (ref start, 11) = Unsafe.Add (ref lut, hour);
+    Unsafe.Add (ref start, 12) = Unsafe.Add (ref lut, hour + 1);
     Unsafe.Add (ref start, 13) = (byte)':';
 
     int minute = time.Minute * 2;
-    Unsafe.Add (ref start, 14) = Unsafe.Add (ref LUT, minute);
-    Unsafe.Add (ref start, 15) = Unsafe.Add (ref LUT, minute + 1);
+    Unsafe.Add (ref start, 14) = Unsafe.Add (ref lut, minute);
+    Unsafe.Add (ref start, 15) = Unsafe.Add (ref lut, minute + 1);
     Unsafe.Add (ref start, 16) = (byte)':';
 
     int second = time.Second * 2;
-    Unsafe.Add (ref start, 17) = Unsafe.Add (ref LUT, second);
-    Unsafe.Add (ref start, 18) = Unsafe.Add (ref LUT, second + 1);
+    Unsafe.Add (ref start, 17) = Unsafe.Add (ref lut, second);
+    Unsafe.Add (ref start, 18) = Unsafe.Add (ref lut, second + 1);
     Unsafe.Add (ref start, 19) = (byte)'Z';
   }
 
@@ -136,7 +136,7 @@ public static class Timestamp {
       return false;
     }
 
-    for (int index = 0; index < Size; index++) {
+    for (int index = 0; index < Size; index += 1) {
       byte value = text[index];
       bool valid = index switch {
         0 or 1 or 2 or 3 => value is >= (byte)'0' and <= (byte)'9',

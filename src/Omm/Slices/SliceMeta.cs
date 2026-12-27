@@ -187,11 +187,13 @@ file static class SliceHeaderFormat {
   ) {
     int offset = WriteLiteral (destination, prefix);
 
-    for (int index = 0; index < value.Length; index++) {
-      destination[offset++] = (byte)value[index];
+    for (int index = 0; index < value.Length; index += 1) {
+      destination[offset] = (byte)value[index];
+      offset += 1;
     }
 
-    destination[offset++] = (byte)'\n';
+    destination[offset] = (byte)'\n';
+    offset += 1;
     return offset;
   }
 
@@ -204,7 +206,8 @@ file static class SliceHeaderFormat {
 
     value.CopyTo (destination[offset..]);
     offset += value.Length;
-    destination[offset++] = (byte)'\n';
+    destination[offset] = (byte)'\n';
+    offset += 1;
     return offset;
   }
 

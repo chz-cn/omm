@@ -345,7 +345,7 @@ public readonly struct Repository (string root) {
         return ArchiveSliceError.IoFailure;
       }
 
-      for (int index = 0; index < preserved_count; index++) {
+      for (int index = 0; index < preserved_count; index += 1) {
         var range = preserved[index];
 
         if (!write.TryCopyRange (

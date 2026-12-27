@@ -41,49 +41,49 @@ public static class Link {
   public static (string Link, GenerateLinkError Error) Generate (
     string? repository_id, SliceId id) {
     if (repository_id is null || !IsValidRepositoryId (repository_id)) {
-      return ("", GenerateLinkError.RepositoryIdInvalid);
+      return (null!, GenerateLinkError.RepositoryIdInvalid);
     }
 
     if (!id.IsValid) {
-      return ("", GenerateLinkError.InvalidUuid);
+      return (null!, GenerateLinkError.InvalidUuid);
     }
 
     return (BuildLink (repository_id, id), GenerateLinkError.None);
   }
 
   public static (Dict Entries, ReadMapError Error) ReadMap (string root) {
-    var rootStatus = CheckRoot (root);
+    var root_status = CheckRoot (root);
 
-    if (rootStatus is not ReadMapError.None) {
-      return (null!, rootStatus);
+    if (root_status is not ReadMapError.None) {
+      return (null!, root_status);
     }
 
     return ReadMapFile (root);
   }
 
   public static (string MapInfo, ReadMapError Error) GetMapInfo (
-    string root, string? repositoryId) {
-    var rootStatus = CheckRoot (root);
+    string root, string? repository_id) {
+    var root_status = CheckRoot (root);
 
-    if (rootStatus is not ReadMapError.None) {
-      return ("", rootStatus);
+    if (root_status is not ReadMapError.None) {
+      return (null!, root_status);
     }
 
-    if (repositoryId is null || !IsValidRepositoryId (repositoryId)) {
-      return ("", ReadMapError.RepositoryIdInvalid);
+    if (repository_id is null || !IsValidRepositoryId (repository_id)) {
+      return (null!, ReadMapError.RepositoryIdInvalid);
     }
 
-    var (entries, mapError) = ReadMapFile (root);
+    var (entries, map_error) = ReadMapFile (root);
 
-    if (mapError is not ReadMapError.None) {
-      return ("", mapError);
+    if (map_error is not ReadMapError.None) {
+      return (null!, map_error);
     }
 
-    if (!entries.TryGetValue (repositoryId, out string? mapInfo)) {
-      return ("", ReadMapError.RepositoryIdNotFound);
+    if (!entries.TryGetValue (repository_id, out string? map_info)) {
+      return (null!, ReadMapError.RepositoryIdNotFound);
     }
 
-    return (mapInfo, ReadMapError.None);
+    return (map_info, ReadMapError.None);
   }
 
   private static string BuildLink (string repository_id, SliceId id) {
@@ -102,11 +102,11 @@ public static class Link {
 
   private static (Dict Entries, ReadMapError Error) ReadMapFile (
     string root) {
-    string mapPath = Path.Combine (root, MapFileName);
+    string map_path = Path.Combine (root, MapFileName);
 
     try {
       using FileStream stream = new (
-        mapPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+        map_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
       );
 
       return ParseMapStream (stream);
@@ -162,24 +162,24 @@ public static class Link {
     Dictionary<string, string> entries = new (
       StringComparer.Ordinal
     );
-    bool isFirstChar = true;
+    bool is_first_char = true;
     int read;
 
     while ((read = stream.Read (bytes)) > 0) {
-      int charCount;
+      int char_count;
 
       try {
-        charCount = decoder.GetChars (bytes[..read], chars, false);
+        char_count = decoder.GetChars (bytes[..read], chars, false);
       }
       catch (DecoderFallbackException) {
         return (null!, ReadMapError.MapMalformed);
       }
 
-      for (int index = 0; index < charCount; index++) {
+      for (int index = 0; index < char_count; index += 1) {
         char value = chars[index];
 
-        if (isFirstChar) {
-          isFirstChar = false;
+        if (is_first_char) {
+          is_first_char = false;
 
           if (value is '\uFEFF') {
             return (null!, ReadMapError.MapMalformed);
@@ -191,10 +191,10 @@ public static class Link {
         }
 
         if (value is '\n') {
-          var lineError = AddMapLine (line, entries);
+          var line_error = AddMapLine (line, entries);
 
-          if (lineError is not ReadMapError.None) {
-            return (null!, lineError);
+          if (line_error is not ReadMapError.None) {
+            return (null!, line_error);
           }
 
           line.Clear ();
@@ -210,7 +210,7 @@ public static class Link {
         ReadOnlySpan<byte>.Empty, chars, true
       );
 
-      for (int index = 0; index < tail; index++) {
+      for (int index = 0; index < tail; index += 1) {
         char value = chars[index];
 
         if (value is '\r') {
@@ -218,10 +218,10 @@ public static class Link {
         }
 
         if (value is '\n') {
-          var lineError = AddMapLine (line, entries);
+          var line_error = AddMapLine (line, entries);
 
-          if (lineError is not ReadMapError.None) {
-            return (null!, lineError);
+          if (line_error is not ReadMapError.None) {
+            return (null!, line_error);
           }
 
           line.Clear ();
@@ -236,10 +236,10 @@ public static class Link {
     }
 
     if (line.Length > 0) {
-      var lineError = AddMapLine (line, entries);
+      var line_error = AddMapLine (line, entries);
 
-      if (lineError is not ReadMapError.None) {
-        return (null!, lineError);
+      if (line_error is not ReadMapError.None) {
+        return (null!, line_error);
       }
     }
 
@@ -261,7 +261,7 @@ public static class Link {
 
     int separator = -1;
 
-    for (int index = 0; index < line.Length; index++) {
+    for (int index = 0; index < line.Length; index += 1) {
       if (line[index] is ' ') {
         separator = index;
         break;
@@ -278,11 +278,11 @@ public static class Link {
       return ReadMapError.RepositoryIdInvalid;
     }
 
-    string mapInfo = line.ToString (
+    string map_info = line.ToString (
       separator + 1, line.Length - separator - 1
     );
 
-    return entries.TryAdd (id, mapInfo) switch {
+    return entries.TryAdd (id, map_info) switch {
       true => ReadMapError.None,
       false => ReadMapError.DuplicateRepositoryId,
     };

@@ -19,9 +19,12 @@ public static class SliceAppendText {
   public static ReadOnlySpan<byte> Separator => "\n\n"u8;
 
   public static bool IsDefined (SliceAppend append)
-    => append is SliceAppend.None
-      or SliceAppend.Divider
-      or SliceAppend.Timestamp;
+    => append switch {
+      SliceAppend.None => true,
+      SliceAppend.Divider => true,
+      SliceAppend.Timestamp => true,
+      _ => false,
+    };
 
   public static SliceAppend TryParse (ReadOnlySpan<byte> text)
     => text.Length switch {
@@ -68,14 +71,14 @@ public static class SliceAppendText {
         }
 
         "\n\n> "u8.CopyTo (destination);
-        int timestampLength = Timestamp.TryFormatTo (timestamp, destination[4..]);
+        int timestamp_length = Timestamp.TryFormatTo (timestamp, destination[4..]);
 
-        if (timestampLength is 0) {
+        if (timestamp_length is 0) {
           return 0;
         }
 
-        "\n\n---"u8.CopyTo (destination[(4 + timestampLength)..]);
-        return 4 + timestampLength + 5;
+        "\n\n---"u8.CopyTo (destination[(4 + timestamp_length)..]);
+        return 4 + timestamp_length + 5;
       default:
         return 0;
     }

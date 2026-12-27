@@ -144,9 +144,9 @@ public readonly struct ReadSliceResult {
     this.IsArchived = false;
   }
 
-  public ReadSliceResult (ArchivedSliceMeta archivedMeta) {
+  public ReadSliceResult (ArchivedSliceMeta archived_meta) {
     this.Meta = default;
-    this.ArchivedMeta = archivedMeta;
+    this.ArchivedMeta = archived_meta;
     this.Error = ReadSliceError.None;
     this.IsArchived = true;
   }

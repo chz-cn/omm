@@ -7,6 +7,22 @@ beside the result so callers branch on a member rather than on an exception
 or a message string. Catch file-system exceptions only at the I/O boundary
 and convert them into the corresponding error enum value.
 
+## Tuple returns
+
+When a method returns result slots beside a public error enum, the error
+enum is authoritative. Read the result slots only when `Error` is `None`;
+any other value means the call failed, and callers must not use those
+slots.
+
+On failure, fill a reference-type slot with `null!` and a value-type or
+struct slot with `default`. Do not substitute an empty string or a
+temporarily constructed empty value just to keep the slot populated.
+
+```csharp
+return (null!, Error.Missing);
+return (default, Error.Missing);
+```
+
 ## Public enums
 
 Give every public enum an explicit signed byte underlying type (`: sbyte`)
@@ -44,31 +60,6 @@ assert that `-1` never leaks out as a normal result, which exposes any
 statements, so keep the tree clean with
 `dotnet format Omm.slnx --severity info --verify-no-changes` (see
 [.NET CLI practices](../dotnet-cli.md)).
-
-## Switch expressions over ternaries
-
-Do not use the ternary conditional (`?:`) operator. Write the choice as a
-switch expression instead: a `true`/`false` switch for a boolean, or a
-pattern switch when the value has named cases.
-
-```csharp
-string path = exists switch {
-  true => full,
-  false => fallback,
-};
-
-Status status = code switch {
-  Code.Ok => Status.Ready,
-  Code.Busy => Status.Waiting,
-  _ => default,
-};
-```
-
-A ternary hides which branch is the usual case and nests badly, while a
-switch lists every branch at the same indentation. Always expand the switch
-expression across lines, one arm per line, and keep the trailing comma
-after the last arm, as required by
-[C# formatting](../../format/csharp.md).
 
 ## Equality
 

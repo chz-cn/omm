@@ -111,7 +111,7 @@ public readonly struct Atomic {
       );
 
       Thread.Sleep (delay);
-      attempt++;
+      attempt += 1;
     }
   }
 

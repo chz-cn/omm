@@ -20,14 +20,3 @@ dotnet_diagnostic.CA2231.severity = none
 # Reads return the concrete List so callers index without a dispatch. An
 # interface here would reintroduce the indirection this library avoids.
 dotnet_diagnostic.CA1002.severity = none
-
-# CA1711: Identifiers should not have incorrect suffix
-# `Sections` is named for what it holds, not for a collection type.
-dotnet_diagnostic.CA1711.severity = none
-
-# IDE0045: Convert to conditional expression
-# IDE0046: Convert to conditional expression
-# An if/else that assigns a merged value is more legible than a nested
-# conditional. Keep conditionals to short arms.
-dotnet_diagnostic.IDE0045.severity = none
-dotnet_diagnostic.IDE0046.severity = none

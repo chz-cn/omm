@@ -65,34 +65,33 @@ public ref struct KeyParser {
       this._pending_colon = false;
     }
 
-    if (unit is ':') {
-      this._pending_colon = true;
-      return KeyFeedOutcome.Continue;
+    switch (unit) {
+      case ':':
+        this._pending_colon = true;
+        return KeyFeedOutcome.Continue;
+
+      case '\n':
+        return (this._length is 0) switch {
+          true => KeyFeedOutcome.BlankLine,
+          false => KeyFeedOutcome.Malformed,
+        };
+
+      case ' ':
+        if (this._length > 0) {
+          this._pending_spaces += 1;
+        }
+
+        return KeyFeedOutcome.Continue;
+
+      case < 0x20 or 0x7F:
+        return KeyFeedOutcome.Malformed;
+
+      default:
+        return this.AppendKeyUnit (unit) switch {
+          true => KeyFeedOutcome.Continue,
+          false => KeyFeedOutcome.Malformed,
+        };
     }
-
-    if (unit is '\n') {
-      return (this._length is 0) switch {
-        true => KeyFeedOutcome.BlankLine,
-        false => KeyFeedOutcome.Malformed,
-      };
-    }
-
-    if (unit is ' ') {
-      if (this._length > 0) {
-        this._pending_spaces++;
-      }
-
-      return KeyFeedOutcome.Continue;
-    }
-
-    if (unit is < 0x20 or 0x7F) {
-      return KeyFeedOutcome.Malformed;
-    }
-
-    return this.AppendKeyUnit (unit) switch {
-      true => KeyFeedOutcome.Continue,
-      false => KeyFeedOutcome.Malformed,
-    };
   }
 
   public readonly bool TryGetKey (out ReadOnlySpan<byte> key) {
@@ -124,21 +123,17 @@ public ref struct KeyParser {
       false => Rune.IsWhiteSpace (new Rune (unit)),
     };
 
-  private bool CommitPendingColon () {
-    if (!this.FlushPendingSpaces ()) {
-      return false;
-    }
+  private bool CommitPendingColon ()
+    => this.FlushPendingSpaces () switch {
+      true => this.AppendKeyScalar (':'),
+      false => false,
+    };
 
-    return this.AppendKeyScalar (':');
-  }
-
-  private bool AppendKeyUnit (int unit) {
-    if (!this.FlushPendingSpaces ()) {
-      return false;
-    }
-
-    return this.AppendKeyScalar (unit);
-  }
+  private bool AppendKeyUnit (int unit)
+    => this.FlushPendingSpaces () switch {
+      true => this.AppendKeyScalar (unit),
+      false => false,
+    };
 
   private bool FlushPendingSpaces () {
     if (this._pending_spaces is 0) {
@@ -149,7 +144,7 @@ public ref struct KeyParser {
 
     this._pending_spaces = 0;
 
-    for (uint index = 0; index < count; index++) {
+    for (uint index = 0; index < count; index += 1) {
       if (!this.AppendKeyScalar (' ')) {
         return false;
       }
@@ -179,7 +174,7 @@ public ref struct KeyParser {
       return false;
     }
 
-    this._length++;
+    this._length += 1;
 
     if (this._length is 1) {
       this._first = unit;
@@ -200,6 +195,7 @@ public ref struct KeyParser {
       return;
     }
 
-    this._capture[this._captured_length++] = (byte)unit;
+    this._capture[this._captured_length] = (byte)unit;
+    this._captured_length += 1;
   }
 }

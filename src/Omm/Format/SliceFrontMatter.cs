@@ -28,14 +28,14 @@ public readonly struct SliceFrontMatterFields () {
       return ReadSliceError.FrontMatterMissing;
     }
 
-    bool hasArchived = this.Archived != default;
-    bool hasAppend = SliceAppendText.IsDefined (this.Append);
+    bool has_archived = this.Archived != default;
+    bool has_append = SliceAppendText.IsDefined (this.Append);
 
-    if (hasArchived && this.Append != default) {
+    if (has_archived && this.Append != default) {
       return ReadSliceError.ArchivedAppendPresent;
     }
 
-    if (this.Append != default && !hasAppend) {
+    if (this.Append != default && !has_append) {
       return ReadSliceError.AppendInvalid;
     }
 
@@ -72,7 +72,7 @@ public readonly struct SliceFrontMatterFields () {
       return false;
     }
 
-    for (int index = 0; index < identity.Length; index++) {
+    for (int index = 0; index < identity.Length; index += 1) {
       byte current = identity[index];
 
       if (current is not ((>= (byte)'a' and <= (byte)'z')
@@ -132,20 +132,20 @@ public readonly struct SliceFrontMatterLayout {
     }
 
     Span<LineRange> lines = stackalloc LineRange[4];
-    int lineCount = 0;
+    int line_count = 0;
 
-    AddLine (this.Lines.Identity, lines, ref lineCount);
-    AddLine (this.Lines.Created, lines, ref lineCount);
-    AddLine (this.Lines.Append, lines, ref lineCount);
-    AddLine (this.Lines.Archived, lines, ref lineCount);
+    AddLine (this.Lines.Identity, lines, ref line_count);
+    AddLine (this.Lines.Created, lines, ref line_count);
+    AddLine (this.Lines.Append, lines, ref line_count);
+    AddLine (this.Lines.Archived, lines, ref line_count);
 
-    for (int index = 1; index < lineCount; index++) {
+    for (int index = 1; index < line_count; index += 1) {
       LineRange current = lines[index];
       int target = index - 1;
 
       while (target >= 0 && lines[target].Start > current.Start) {
         lines[target + 1] = lines[target];
-        target--;
+        target -= 1;
       }
 
       lines[target + 1] = current;
@@ -154,11 +154,12 @@ public readonly struct SliceFrontMatterLayout {
     uint cursor = FrontMatterContentStart;
     int count = 0;
 
-    for (int index = 0; index < lineCount; index++) {
+    for (int index = 0; index < line_count; index += 1) {
       LineRange line = lines[index];
 
       if (line.Start > cursor) {
-        destination[count++] = new LineRange (cursor, line.Start);
+        destination[count] = new LineRange (cursor, line.Start);
+        count += 1;
       }
 
       if (line.End > cursor) {
@@ -167,7 +168,8 @@ public readonly struct SliceFrontMatterLayout {
     }
 
     if (cursor < this.ContentEnd) {
-      destination[count++] = new LineRange (cursor, this.ContentEnd);
+      destination[count] = new LineRange (cursor, this.ContentEnd);
+      count += 1;
     }
 
     return count;
@@ -179,7 +181,8 @@ public readonly struct SliceFrontMatterLayout {
       return;
     }
 
-    lines[count++] = line;
+    lines[count] = line;
+    count += 1;
   }
 }
 
