@@ -181,26 +181,9 @@ public readonly struct Atomic {
     => File.Delete (temp_path);
 
   public static uint TryGetLength (SafeFileHandle handle) {
-    try {
-      long length = RandomAccess.GetLength (handle);
+    long length = RandomAccess.GetLength (handle);
 
-      return length is > 0 and <= uint.MaxValue ? (uint)length : 0;
-    }
-    catch (IOException) {
-      return 0;
-    }
-    catch (UnauthorizedAccessException) {
-      return 0;
-    }
-    catch (ArgumentException) {
-      return 0;
-    }
-    catch (NotSupportedException) {
-      return 0;
-    }
-    catch (SecurityException) {
-      return 0;
-    }
+    return length is > 0 and <= uint.MaxValue ? (uint)length : 0;
   }
 
   public static bool TryWrite (
@@ -209,26 +192,9 @@ public readonly struct Atomic {
       return false;
     }
 
-    try {
-      RandomAccess.Write (handle, data, position);
-      position += (uint)data.Length;
-      return true;
-    }
-    catch (IOException) {
-      return false;
-    }
-    catch (UnauthorizedAccessException) {
-      return false;
-    }
-    catch (ArgumentException) {
-      return false;
-    }
-    catch (NotSupportedException) {
-      return false;
-    }
-    catch (SecurityException) {
-      return false;
-    }
+    RandomAccess.Write (handle, data, position);
+    position += (uint)data.Length;
+    return true;
   }
 
   public static bool TryCopyRange (
@@ -250,62 +216,28 @@ public readonly struct Atomic {
     uint read_position = start;
     uint remaining = length;
 
-    try {
-      while (remaining > 0) {
-        int wanted = (int)Math.Min (remaining, (uint)buffer.Length);
-        int read = RandomAccess.Read (
-          source, buffer[..wanted], read_position
-        );
+    while (remaining > 0) {
+      int wanted = (int)Math.Min (remaining, (uint)buffer.Length);
+      int read = RandomAccess.Read (
+        source, buffer[..wanted], read_position
+      );
 
-        if (read is 0) {
-          return false;
-        }
-
-        RandomAccess.Write (destination, buffer[..read], position);
-        read_position += (uint)read;
-        position += (uint)read;
-        remaining -= (uint)read;
+      if (read is 0) {
+        return false;
       }
 
-      return true;
+      RandomAccess.Write (destination, buffer[..read], position);
+      read_position += (uint)read;
+      position += (uint)read;
+      remaining -= (uint)read;
     }
-    catch (IOException) {
-      return false;
-    }
-    catch (UnauthorizedAccessException) {
-      return false;
-    }
-    catch (ArgumentException) {
-      return false;
-    }
-    catch (NotSupportedException) {
-      return false;
-    }
-    catch (SecurityException) {
-      return false;
-    }
+
+    return true;
   }
 
   public static bool TryFlush (SafeFileHandle handle) {
-    try {
-      RandomAccess.FlushToDisk (handle);
-      return true;
-    }
-    catch (IOException) {
-      return false;
-    }
-    catch (UnauthorizedAccessException) {
-      return false;
-    }
-    catch (ArgumentException) {
-      return false;
-    }
-    catch (NotSupportedException) {
-      return false;
-    }
-    catch (SecurityException) {
-      return false;
-    }
+    RandomAccess.FlushToDisk (handle);
+    return true;
   }
 
   private static bool IsLockContention (IOException exception) {
