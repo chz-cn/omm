@@ -23,33 +23,40 @@ public readonly struct SliceFrontMatterFields () {
 
   public DateTime Archived { get; init; }
 
-  public ReadSliceError Validate () {
+  public (SliceStyle Style, ReadSliceError Error) Validate () {
     if (string.IsNullOrEmpty (this.Identity)) {
-      return ReadSliceError.FrontMatterMissing;
+      return (default, ReadSliceError.FrontMatterMissing);
     }
 
     bool has_archived = this.Archived != default;
     bool has_append = SliceAppendText.IsDefined (this.Append);
 
     if (has_archived && this.Append != default) {
-      return ReadSliceError.ArchivedAppendPresent;
+      return (default, ReadSliceError.ArchivedAppendPresent);
     }
 
     if (this.Append != default && !has_append) {
-      return ReadSliceError.AppendInvalid;
+      return (default, ReadSliceError.AppendInvalid);
     }
 
     if (!IsValidIdentity (this.Identity)) {
-      return ReadSliceError.IdentityInvalid;
+      return (default, ReadSliceError.IdentityInvalid);
     }
 
-    return ReadSliceError.None;
+    if (has_archived) {
+      return (SliceStyle.Archived, ReadSliceError.None);
+    }
+
+    return has_append switch {
+      true => (SliceStyle.Append, ReadSliceError.None),
+      false => (SliceStyle.Default, ReadSliceError.None),
+    };
   }
 
-  public static bool IsValidIdentity (string? identity) {
+  public static bool IsValidIdentity (string identity) {
     if (string.IsNullOrEmpty (identity)
       || identity.Length > MaxIdentityLength
-      || string.Equals (identity, ".", StringComparison.Ordinal)
+      || identity is "."
       || identity.Contains ("..", StringComparison.Ordinal)) {
       return false;
     }

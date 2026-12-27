@@ -208,9 +208,12 @@ public static class ConfigFile {
           return;
         case Utf8FeedStatus.NeedMore:
           return;
-        default:
+        case Utf8FeedStatus.Invalid:
           this.Fail ();
           return;
+        default:
+          this.Fail ();
+          break;
       }
     }
 
@@ -249,9 +252,12 @@ public static class ConfigFile {
         case KeyFeedOutcome.BlankLine:
           this.EndLine ();
           return;
-        default:
+        case KeyFeedOutcome.Malformed:
           this.Fail ();
           return;
+        default:
+          this.Fail ();
+          break;
       }
     }
 

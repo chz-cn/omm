@@ -510,9 +510,12 @@ file ref struct Parser {
         return;
       case Utf8FeedStatus.NeedMore:
         return;
-      case Utf8FeedStatus.Invalid or _:
+      case Utf8FeedStatus.Invalid:
         this.Fail (ReadSliceError.FrontMatterMalformed);
         return;
+      default:
+        this.Fail (ReadSliceError.FrontMatterMalformed);
+        break;
     }
   }
 
@@ -550,9 +553,12 @@ file ref struct Parser {
       case KeyFeedOutcome.BlankLine:
         this.EndLine ();
         return;
-      case KeyFeedOutcome.Malformed or _:
+      case KeyFeedOutcome.Malformed:
         this.Fail (ReadSliceError.FrontMatterMalformed);
         return;
+      default:
+        this.Fail (ReadSliceError.FrontMatterMalformed);
+        break;
     }
   }
 

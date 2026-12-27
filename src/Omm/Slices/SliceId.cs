@@ -87,7 +87,7 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
 
     return id.IsValid switch {
       true => id,
-      _ => default,
+      false => default,
     };
   }
 

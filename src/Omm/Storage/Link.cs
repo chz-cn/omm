@@ -8,6 +8,8 @@ using System.IO;
 using System.Security;
 using System.Text;
 
+using Microsoft.Win32.SafeHandles;
+
 using Omm.Slices;
 
 using Dict = System.Collections.Frozen.FrozenDictionary<string, string>;
@@ -51,24 +53,11 @@ public static class Link {
     return (BuildLink (repository_id, id), GenerateLinkError.None);
   }
 
-  public static (Dict Entries, ReadMapError Error) ReadMap (string root) {
-    var root_status = CheckRoot (root);
-
-    if (root_status is not ReadMapError.None) {
-      return (null!, root_status);
-    }
-
-    return ReadMapFile (root);
-  }
+  public static (Dict Entries, ReadMapError Error) ReadMap (string root)
+    => ReadMapFile (root);
 
   public static (string MapInfo, ReadMapError Error) GetMapInfo (
     string root, string? repository_id) {
-    var root_status = CheckRoot (root);
-
-    if (root_status is not ReadMapError.None) {
-      return (null!, root_status);
-    }
-
     if (repository_id is null || !IsValidRepositoryId (repository_id)) {
       return (null!, ReadMapError.RepositoryIdInvalid);
     }
@@ -94,28 +83,29 @@ public static class Link {
     return $"omm://{repository_id}/s/{chars}";
   }
 
-  private static ReadMapError CheckRoot (string root)
-    => Directory.Exists (root) switch {
-      true => ReadMapError.None,
-      false => ReadMapError.RepositoryNotFound,
-    };
-
   private static (Dict Entries, ReadMapError Error) ReadMapFile (
     string root) {
-    string map_path = Path.Combine (root, MapFileName);
+    if (string.IsNullOrWhiteSpace (root)) {
+      return (null!, ReadMapError.RepositoryNotFound);
+    }
 
     try {
-      using FileStream stream = new (
+      string map_path = Path.Combine (root, MapFileName);
+
+      using SafeFileHandle handle = File.OpenHandle (
         map_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
       );
 
-      return ParseMapStream (stream);
+      return ParseMapStream (handle);
     }
     catch (FileNotFoundException) {
       return (null!, ReadMapError.MapNotFound);
     }
     catch (DirectoryNotFoundException) {
-      return (null!, ReadMapError.MapNotFound);
+      return (Directory.Exists (root) || File.Exists (root)) switch {
+        true => (null!, ReadMapError.IoFailure),
+        false => (null!, ReadMapError.RepositoryNotFound),
+      };
     }
     catch (PathTooLongException) {
       return (null!, ReadMapError.IoFailure);
@@ -127,7 +117,7 @@ public static class Link {
       return (null!, ReadMapError.IoFailure);
     }
     catch (ArgumentException) {
-      return (null!, ReadMapError.IoFailure);
+      return (null!, ReadMapError.RepositoryNotFound);
     }
     catch (NotSupportedException) {
       return (null!, ReadMapError.IoFailure);
@@ -154,7 +144,7 @@ public static class Link {
   }
 
   private static (Dict Entries, ReadMapError Error)
-    ParseMapStream (FileStream stream) {
+    ParseMapStream (SafeFileHandle handle) {
     var decoder = _strict_utf8.GetDecoder ();
     Span<byte> bytes = stackalloc byte[MapBufferSize];
     Span<char> chars = stackalloc char[MapBufferSize];
@@ -163,9 +153,16 @@ public static class Link {
       StringComparer.Ordinal
     );
     bool is_first_char = true;
-    int read;
+    long offset = 0;
 
-    while ((read = stream.Read (bytes)) > 0) {
+    while (true) {
+      int read = RandomAccess.Read (handle, bytes, offset);
+
+      if (read is 0) {
+        break;
+      }
+
+      offset += read;
       int char_count;
 
       try {
@@ -197,11 +194,11 @@ public static class Link {
             return (null!, line_error);
           }
 
-          line.Clear ();
+          _ = line.Clear ();
           continue;
         }
 
-        line.Append (value);
+        _ = line.Append (value);
       }
     }
 
@@ -224,11 +221,11 @@ public static class Link {
             return (null!, line_error);
           }
 
-          line.Clear ();
+          _ = line.Clear ();
           continue;
         }
 
-        line.Append (value);
+        _ = line.Append (value);
       }
     }
     catch (DecoderFallbackException) {

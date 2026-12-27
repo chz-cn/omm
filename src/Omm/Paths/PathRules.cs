@@ -9,7 +9,7 @@ using System.Text;
 namespace Omm.Paths;
 
 public static class PathRules {
-  public static string? TryGetFullPath (string? path) {
+  public static string? TryGetFullPath (string path) {
     if (string.IsNullOrWhiteSpace (path)) {
       return null;
     }

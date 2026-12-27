@@ -36,6 +36,24 @@ var handle = File.OpenHandle (
 );
 ```
 
+## Method declarations
+
+Keep a method's modifiers, return type, and method name on one line, up to
+the opening parenthesis. Only the parameter list may wrap.
+
+```csharp
+using Outcome = Some.Namespace.LongOutcomeType;
+
+public Outcome Compute (
+  string title,
+  string identity
+) {
+```
+
+If a long return type pushes the declaration past 80 columns, shorten it
+with a `using` alias. If the method name pushes the line past 80 columns,
+the name is too long; choose a shorter one.
+
 ## Trailing commas
 
 Put a trailing comma after the last element of any comma-separated list that
@@ -102,6 +120,37 @@ string owner = exists switch {
   true => name,
   false => fallback,
 };
+```
+
+## Complex conditions
+
+When an `if` condition has many sub-conditions or is long, assign it to a
+clearly named `bool` variable first, then test the variable. Prefer
+`if (!all_done)` or `if (all_done)` over a long condition chain repeated
+inside the `if`.
+
+```csharp
+bool all_done = TryWrite (handle, header, ref position)
+  && TryWrite (handle, separator, ref position)
+  && TryFlush (handle);
+
+if (!all_done) {
+  return Error.IoFailure;
+}
+```
+
+## Using statements
+
+When a resource `using` statement already has a variable holding the
+resource, bind it to a short local name in the declaration instead of
+passing the variable alone. Write `using (var handle = temp_handle)` rather
+than `using (temp_handle)`: the short name states the scope and simplifies
+references inside the block.
+
+```csharp
+using (var handle = temp_handle) {
+  Write (handle, buffer);
+}
 ```
 
 ## Increment and decrement
