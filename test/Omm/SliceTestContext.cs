@@ -67,15 +67,25 @@ public sealed class SliceTestContext : IDisposable {
     this.RepositoryPath, "lock", id.ToString ()
   );
 
+  public string GetLockDirectory () => System.IO.Path.Combine (
+    this.RepositoryPath, "lock"
+  );
+
+  public string GetTempDirectory () => System.IO.Path.Combine (
+    this.RepositoryPath, "tmp"
+  );
+
   public SliceId SeedSlice (
     Repository repository,
     string identity,
     byte[] bytes,
-    SliceAppend? append = null
+    SliceAppend append = default
   ) {
-    var result = append is SliceAppend value
-      ? repository.CreateSliceAppend (identity, value)
-      : repository.CreateSlice (identity);
+    var result = append switch {
+      SliceAppend.None or SliceAppend.Divider or SliceAppend.Timestamp
+        => repository.CreateSliceAppend (identity, append),
+      _ => repository.CreateSlice (identity),
+    };
 
     if (result.Error is not CreateSliceError.None) {
       throw new InvalidOperationException (
@@ -91,9 +101,12 @@ public sealed class SliceTestContext : IDisposable {
   public int CountSliceFiles () {
     string source = System.IO.Path.Combine (this.RepositoryPath, "src");
 
-    return Directory.Exists (source)
-      ? Directory.GetFiles (source, "*", SearchOption.AllDirectories).Length
-      : 0;
+    return Directory.Exists (source) switch {
+      true => Directory.GetFiles (
+        source, "*", SearchOption.AllDirectories
+      ).Length,
+      false => 0,
+    };
   }
 
   public string GetSliceDirectory (SliceId id)

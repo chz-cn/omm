@@ -21,6 +21,7 @@ public readonly struct Repository {
   private const string TempDirectoryName = "tmp";
   private const string IdentitiesDirectoryName = "identities";
   private const int HeaderBufferSize = 256;
+  private const int IoBufferSize = 64 * 1024;
 
   public string Root { get; }
 
@@ -107,7 +108,17 @@ public readonly struct Repository {
     }
 
     string path = this.GetSlicePath (id);
-    var target = new Atomic (path);
+    var (target, create_error) = Atomic.TryCreate (path);
+
+    switch (create_error) {
+      case AtomicCreateError.None:
+        break;
+      case AtomicCreateError.InvalidPath:
+        return AppendSliceError.IoFailure;
+      default:
+        return (AppendSliceError)(-1);
+    }
+
     var (lock_handle, lock_error) = Atomic.Lock (this.GetLockPath (id));
 
     switch (lock_error) {
@@ -118,6 +129,8 @@ public readonly struct Repository {
       case LockError.LockDirectoryNotFound:
         return AppendSliceError.LockDirectoryNotFound;
       case LockError.IoFailure:
+        return AppendSliceError.IoFailure;
+      case LockError.InvalidPath:
         return AppendSliceError.IoFailure;
       default:
         return (AppendSliceError)(-1);
@@ -140,7 +153,8 @@ public readonly struct Repository {
 
     SliceFrontMatterLayout layout;
     using (var source = source_handle) {
-      layout = SliceFrontMatter.ReadFileLayout (source);
+      byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
+      layout = SliceFrontMatter.ReadFileLayout (source, buffer);
     }
 
     var fields = layout.Fields;
@@ -229,6 +243,8 @@ public readonly struct Repository {
         return AppendSliceError.TempDirectoryNotFound;
       case TempError.IoFailure:
         return AppendSliceError.IoFailure;
+      case TempError.InvalidPath:
+        return AppendSliceError.IoFailure;
       default:
         return (AppendSliceError)(-1);
     }
@@ -243,9 +259,6 @@ public readonly struct Repository {
       return AppendSliceError.IoFailure;
     }
     catch (UnauthorizedAccessException) {
-      return AppendSliceError.IoFailure;
-    }
-    catch (ArgumentException) {
       return AppendSliceError.IoFailure;
     }
     catch (NotSupportedException) {
@@ -272,9 +285,6 @@ public readonly struct Repository {
       return AppendSliceError.IoFailure;
     }
     catch (UnauthorizedAccessException) {
-      return AppendSliceError.IoFailure;
-    }
-    catch (ArgumentException) {
       return AppendSliceError.IoFailure;
     }
     catch (NotSupportedException) {
@@ -309,10 +319,12 @@ public readonly struct Repository {
 
     switch (target.Commit (temp_path, overwrite: true)) {
       case CommitError.None:
-        Atomic.DeleteTemp (temp_path);
         return AppendSliceError.None;
 
       case CommitError.AlreadyExists or CommitError.IoFailure:
+        Atomic.DeleteTemp (temp_path);
+        return AppendSliceError.IoFailure;
+      case CommitError.InvalidPath:
         return AppendSliceError.IoFailure;
       default:
         return (AppendSliceError)(-1);
@@ -325,7 +337,17 @@ public readonly struct Repository {
     }
 
     string path = this.GetSlicePath (id);
-    var target = new Atomic (path);
+    var (target, create_error) = Atomic.TryCreate (path);
+
+    switch (create_error) {
+      case AtomicCreateError.None:
+        break;
+      case AtomicCreateError.InvalidPath:
+        return ArchiveSliceError.IoFailure;
+      default:
+        return (ArchiveSliceError)(-1);
+    }
+
     var (lock_handle, lock_error) = Atomic.Lock (this.GetLockPath (id));
 
     switch (lock_error) {
@@ -336,6 +358,8 @@ public readonly struct Repository {
       case LockError.LockDirectoryNotFound:
         return ArchiveSliceError.LockDirectoryNotFound;
       case LockError.IoFailure:
+        return ArchiveSliceError.IoFailure;
+      case LockError.InvalidPath:
         return ArchiveSliceError.IoFailure;
       default:
         return (ArchiveSliceError)(-1);
@@ -359,7 +383,8 @@ public readonly struct Repository {
     string temp_path = this.GetTempPath ();
 
     using (var source = source_handle) {
-      var layout = SliceFrontMatter.ReadFileLayout (source);
+      byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
+      var layout = SliceFrontMatter.ReadFileLayout (source, buffer);
       var (validation, style) = (layout.Error is ReadSliceError.None) switch {
         true => this.ValidateFrontMatter (layout.Fields, id),
         false => (new ReadSliceResult (layout.Error), default (SliceStyle)),
@@ -422,6 +447,7 @@ public readonly struct Repository {
         case TempError.TempDirectoryNotFound:
           return ArchiveSliceError.TempDirectoryNotFound;
         case TempError.IoFailure:
+        case TempError.InvalidPath:
           return ArchiveSliceError.IoFailure;
         default:
           return (ArchiveSliceError)(-1);
@@ -448,8 +474,12 @@ public readonly struct Repository {
         var range = preserved[index];
 
         bool copyright = Atomic.TryCopyRange (
-          source, range.Start, range.End - range.Start,
-          handle, ref position
+          source,
+          range.Start,
+          range.End - range.Start,
+          handle,
+          buffer,
+          ref position
         );
 
         if (!copyright) {
@@ -463,6 +493,7 @@ public readonly struct Repository {
           layout.BodyStart,
           source_length - layout.BodyStart,
           handle,
+          buffer,
           ref position
         )
         && Atomic.TryFlush (handle);
@@ -474,9 +505,11 @@ public readonly struct Repository {
 
     switch (target.Commit (temp_path, overwrite: true)) {
       case CommitError.None:
-        Atomic.DeleteTemp (temp_path);
         return ArchiveSliceError.None;
       case CommitError.AlreadyExists or CommitError.IoFailure:
+        Atomic.DeleteTemp (temp_path);
+        return ArchiveSliceError.IoFailure;
+      case CommitError.InvalidPath:
         return ArchiveSliceError.IoFailure;
       default:
         return (ArchiveSliceError)(-1);
@@ -499,24 +532,18 @@ public readonly struct Repository {
     return this.WriteNewSlice (meta, SliceStyle.Append);
   }
 
-  private CreateSliceError ValidateNewSlice (string identity) {
-    if (!SliceFrontMatterFields.IsValidIdentity (identity)) {
-      return CreateSliceError.IdentityInvalid;
-    }
-
-    switch (this.LookupIdentity (identity)) {
-      case IdentityLookupError.None:
-        return CreateSliceError.None;
-      case IdentityLookupError.IdentitiesMissing:
-        return CreateSliceError.IdentitiesMissing;
-      case IdentityLookupError.NotDefined:
-        return CreateSliceError.IdentityNotDefined;
-      case IdentityLookupError.IoFailure:
-        return CreateSliceError.IoFailure;
-      default:
-        return (CreateSliceError)(-1);
-    }
-  }
+  private CreateSliceError ValidateNewSlice (string identity)
+    => SliceFrontMatterFields.IsValidIdentity (identity) switch {
+      false => CreateSliceError.IdentityInvalid,
+      true => this.LookupIdentity (identity) switch {
+        IdentityLookupError.None => CreateSliceError.None,
+        IdentityLookupError.IdentitiesMissing
+          => CreateSliceError.IdentitiesMissing,
+        IdentityLookupError.NotDefined => CreateSliceError.IdentityNotDefined,
+        IdentityLookupError.IoFailure => CreateSliceError.IoFailure,
+        _ => (CreateSliceError)(-1),
+      },
+    };
 
   private CreateSliceResult WriteNewSlice (
     SliceMeta meta, SliceStyle style) {
@@ -528,7 +555,17 @@ public readonly struct Repository {
     }
 
     string path = this.GetSlicePath (id);
-    var target = new Atomic (path);
+    var (target, create_error) = Atomic.TryCreate (path);
+
+    switch (create_error) {
+      case AtomicCreateError.None:
+        break;
+      case AtomicCreateError.InvalidPath:
+        return new (CreateSliceError.IoFailure);
+      default:
+        return new ((CreateSliceError)(-1));
+    }
+
     string temp_path = this.GetTempPath ();
     var (temp_handle, temp_error) = Atomic.CreateTemp (temp_path);
 
@@ -538,6 +575,7 @@ public readonly struct Repository {
       case TempError.TempDirectoryNotFound:
         return new (CreateSliceError.TempDirectoryNotFound);
       case TempError.IoFailure:
+      case TempError.InvalidPath:
         return new (CreateSliceError.IoFailure);
       default:
         return new ((CreateSliceError)(-1));
@@ -568,11 +606,14 @@ public readonly struct Repository {
 
     switch (target.Commit (temp_path, overwrite: false)) {
       case CommitError.None:
-        Atomic.DeleteTemp (temp_path);
         break;
       case CommitError.AlreadyExists:
+        Atomic.DeleteTemp (temp_path);
         return new (CreateSliceError.SliceAlreadyExists);
       case CommitError.IoFailure:
+        Atomic.DeleteTemp (temp_path);
+        return new (CreateSliceError.IoFailure);
+      case CommitError.InvalidPath:
         return new (CreateSliceError.IoFailure);
       default:
         return new ((CreateSliceError)(-1));
@@ -614,9 +655,6 @@ public readonly struct Repository {
     catch (UnauthorizedAccessException) {
       return IdentityLookupError.IoFailure;
     }
-    catch (ArgumentException) {
-      return IdentityLookupError.IoFailure;
-    }
     catch (NotSupportedException) {
       return IdentityLookupError.IoFailure;
     }
@@ -632,7 +670,17 @@ public readonly struct Repository {
       return new (ReadSliceError.InvalidUuid);
     }
 
-    var target = new Atomic (this.GetSlicePath (id));
+    var (target, create_error) = Atomic.TryCreate (this.GetSlicePath (id));
+
+    switch (create_error) {
+      case AtomicCreateError.None:
+        break;
+      case AtomicCreateError.InvalidPath:
+        return new (ReadSliceError.IoFailure);
+      default:
+        return new ((ReadSliceError)(-1));
+    }
+
     var (source_handle, open_error) = target.TryOpen ();
 
     switch (open_error) {
@@ -647,9 +695,10 @@ public readonly struct Repository {
     }
 
     using var source = source_handle;
+    byte[] buffer = GC.AllocateUninitializedArray<byte> (IoBufferSize);
     var layout = large_file switch {
-      true => SliceFrontMatter.ReadLargeFileLayout (source),
-      false => SliceFrontMatter.ReadFileLayout (source),
+      true => SliceFrontMatter.ReadLargeFileLayout (source, buffer),
+      false => SliceFrontMatter.ReadFileLayout (source, buffer),
     };
 
     return (layout.Error is ReadSliceError.None) switch {
@@ -735,9 +784,6 @@ public readonly struct Repository {
       return OpenRepositoryError.None;
     }
     catch (PathTooLongException) {
-      return OpenRepositoryError.InvalidPath;
-    }
-    catch (ArgumentException) {
       return OpenRepositoryError.InvalidPath;
     }
     catch (NotSupportedException) {

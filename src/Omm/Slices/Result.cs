@@ -91,6 +91,11 @@ public enum ArchiveSliceError : sbyte {
   TempDirectoryNotFound = 20,
 }
 
+public enum AtomicCreateError : sbyte {
+  None = 1,
+  InvalidPath = 2,
+}
+
 public enum AtomicOpenError : sbyte {
   None = 1,
   NotFound = 2,
@@ -102,18 +107,21 @@ public enum LockError : sbyte {
   Busy = 2,
   LockDirectoryNotFound = 3,
   IoFailure = 4,
+  InvalidPath = 5,
 }
 
 public enum TempError : sbyte {
   None = 1,
   TempDirectoryNotFound = 2,
   IoFailure = 3,
+  InvalidPath = 4,
 }
 
 public enum CommitError : sbyte {
   None = 1,
   AlreadyExists = 2,
   IoFailure = 3,
+  InvalidPath = 4,
 }
 
 public readonly struct CreateSliceResult {

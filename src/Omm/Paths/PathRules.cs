@@ -9,8 +9,13 @@ using System.Text;
 namespace Omm.Paths;
 
 public static class PathRules {
+  private static readonly char[] _invalid_path_chars
+    = Path.GetInvalidPathChars ();
+  private static readonly char[] _invalid_file_name_chars
+    = Path.GetInvalidFileNameChars ();
+
   public static string? TryGetFullPath (string path) {
-    if (string.IsNullOrWhiteSpace (path)) {
+    if (!IsUsablePath (path)) {
       return null;
     }
 
@@ -18,9 +23,6 @@ public static class PathRules {
 
     try {
       full_path = Path.GetFullPath (path);
-    }
-    catch (ArgumentException) {
-      return null;
     }
     catch (NotSupportedException) {
       return null;
@@ -40,6 +42,10 @@ public static class PathRules {
       false => null,
     };
   }
+
+  public static bool IsUsablePath (string path)
+    => !string.IsNullOrWhiteSpace (path)
+      && !ContainsInvalidChar (path);
 
   private static bool IsValidFullPath (string path)
     => OperatingSystem.IsWindows () switch {
@@ -83,8 +89,8 @@ public static class PathRules {
   }
 
   private static bool ContainsInvalidChar (string path) {
-    ReadOnlySpan<char> invalid_path = Path.GetInvalidPathChars ();
-    ReadOnlySpan<char> invalid_name = Path.GetInvalidFileNameChars ();
+    ReadOnlySpan<char> invalid_path = _invalid_path_chars;
+    ReadOnlySpan<char> invalid_name = _invalid_file_name_chars;
 
     for (int index = 0; index < path.Length; index += 1) {
       char value = path[index];

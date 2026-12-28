@@ -10,25 +10,6 @@ using System.Security.Principal;
 namespace Test;
 
 internal abstract class FilePermissionScope : IDisposable {
-  public static FilePermissionScope? TryDenyDirectoryList (string path) {
-    if (OperatingSystem.IsWindows ()) {
-      return new WindowsFilePermissionScope (
-        path, FileSystemRights.ListDirectory
-      );
-    }
-
-    if (Environment.IsPrivilegedProcess) {
-      return null;
-    }
-
-    return new UnixFilePermissionScope (
-      path,
-      UnixFileMode.UserRead
-        | UnixFileMode.GroupRead
-        | UnixFileMode.OtherRead
-    );
-  }
-
   public static FilePermissionScope? TryDenyDirectoryWrite (string path) {
     if (OperatingSystem.IsWindows ()) {
       return new WindowsFilePermissionScope (

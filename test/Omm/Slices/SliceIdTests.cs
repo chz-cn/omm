@@ -100,12 +100,12 @@ public sealed class SliceIdTests {
 
   [Fact]
   public void TryFromPath_RejectsInvalidPathsAndInvalidUuid () {
-    const string invalidUuid = "550e8400-e29b-31d4-a716-446655440000";
-    string invalidPath = System.IO.Path.Combine (
-      "repo", "src", invalidUuid[..2], invalidUuid[2..] + ".md"
+    const string invalid_uuid = "550e8400-e29b-31d4-a716-446655440000";
+    string invalid_path = System.IO.Path.Combine (
+      "repo", "src", invalid_uuid[..2], invalid_uuid[2..] + ".md"
     );
 
-    Assert.False (SliceId.TryFromPath (invalidPath).IsValid);
+    Assert.False (SliceId.TryFromPath (invalid_path).IsValid);
     Assert.False (SliceId.TryFromPath (
       System.IO.Path.Combine (
         "repo", "src", "550", "e8400-e29b-41d4-a716-446655440000"
@@ -132,11 +132,30 @@ public sealed class SliceIdTests {
         "repo", "SRC", ValidUuid[..2], ValidUuid[2..] + ".md"
       )
     ).IsValid);
+    Assert.False (SliceId.TryFromPath (
+      System.IO.Path.Combine (
+        "repo", "src", ValidUuid[..2],
+        ValidUuid[2..].ToUpperInvariant () + ".md"
+      )
+    ).IsValid);
+    Assert.False (SliceId.TryFromPath (
+      System.IO.Path.Combine (
+        "repo", "src", ValidUuid[..2], ValidUuid[2..] + ".md", "x"
+      )
+    ).IsValid);
     Assert.False (SliceId.TryFromPath (ReadOnlySpan<char>.Empty).IsValid);
     Assert.False (SliceId.TryFromPath (
       System.IO.Path.Combine (
         "repo", "src", ValidUuid[..2], ValidUuid[2..] + ".md"
       ) + "\n"
     ).IsValid);
+  }
+
+  [Fact]
+  public void TryFormat_ReturnsFalseWhenDestinationIsTooSmall () {
+    SliceId id = SliceId.New ();
+    Span<char> small = stackalloc char[35];
+
+    Assert.False (id.TryFormat (small));
   }
 }

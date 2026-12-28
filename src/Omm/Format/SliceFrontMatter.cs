@@ -147,7 +147,7 @@ public readonly struct SliceFrontMatterLayout {
     AddLine (this.Lines.Archived, lines, ref line_count);
 
     for (int index = 1; index < line_count; index += 1) {
-      LineRange current = lines[index];
+      var current = lines[index];
       int target = index - 1;
 
       while (target >= 0 && lines[target].Start > current.Start) {
@@ -162,7 +162,7 @@ public readonly struct SliceFrontMatterLayout {
     int count = 0;
 
     for (int index = 0; index < line_count; index += 1) {
-      LineRange line = lines[index];
+      var line = lines[index];
 
       if (line.Start > cursor) {
         destination[count] = new LineRange (cursor, line.Start);

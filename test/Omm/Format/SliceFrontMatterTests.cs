@@ -15,12 +15,12 @@ namespace Test.Format;
 public sealed class SliceFrontMatterTests {
   private const string ValidCreated = "2026-12-07T05:43:14Z";
   private const int AllocationThreshold = 80 * 1024;
-  private static readonly DateTime ValidCreatedTime = new (
+  private static readonly DateTime _valid_created_time = new (
     2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
   );
 
   [Fact]
-  public void ReadSlice_EmptyFileReturnsFrontMatterMissing () {
+  public void ReadSliceMeta_EmptyFileReturnsFrontMatterMissing () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -38,23 +38,23 @@ public sealed class SliceFrontMatterTests {
   }
 
   [Fact]
-  public void ReadSlice_ReadsFrontMatterAcrossPageBoundaries () {
+  public void ReadSliceMeta_ReadsFrontMatterAcrossPageBoundaries () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    string keyAcrossPages = new ('k', 5000);
-    string valueAcrossPages = new ('v', 5000);
-    string unicodeAcrossPages = new ('中', 2000);
-    string standardKeySplit = BuildPadPrefixTo (4094)
+    string key_across_pages = new ('k', 5000);
+    string value_across_pages = new ('v', 5000);
+    string unicode_across_pages = new ('中', 2000);
+    string standard_key_split = BuildPadPrefixTo (4094)
       + "identity: alice\ncreated: " + ValidCreated + "\n---";
     ReadOnlySpan<string> texts = [
       "---\nidentity: alice\ncreated: " + ValidCreated
-        + "\nunknown: " + valueAcrossPages + "\n---",
+        + "\nunknown: " + value_across_pages + "\n---",
       "---\nidentity: alice\ncreated: " + ValidCreated
-        + "\n" + keyAcrossPages + ": value\n---",
+        + "\n" + key_across_pages + ": value\n---",
       "---\nidentity: alice\ncreated: " + ValidCreated
-        + "\nunknown: " + unicodeAcrossPages + "\n---",
-      standardKeySplit,
+        + "\nunknown: " + unicode_across_pages + "\n---",
+      standard_key_split,
       "---\nidentity: alice\ncreated: " + ValidCreated
         + "\ntail: " + new string ('x', 12000) + "\n---",
     ];
@@ -68,137 +68,139 @@ public sealed class SliceFrontMatterTests {
 
       Assert.Equal (ReadSliceError.None, read.Error);
       Assert.Equal ("alice", read.Meta.Identity);
-      Assert.Equal (ValidCreatedTime, read.Meta.Created);
+      Assert.Equal (_valid_created_time, read.Meta.Created);
     }
   }
 
   [Fact]
-  public void ReadSlice_AcceptsClosingFenceAtEndOfPage () {
+  public void ReadSliceMeta_AcceptsClosingFenceAtEndOfPage () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
     string prefix = BuildValidPrefixOfLength (4093);
-    byte[] atEof = Encoding.UTF8.GetBytes (prefix + "---");
+    byte[] at_eof = Encoding.UTF8.GetBytes (prefix + "---");
 
-    Assert.Equal (4096, atEof.Length);
+    Assert.Equal (4096, at_eof.Length);
 
-    var id = context.SeedSlice (repository, "alice", atEof);
+    var id = context.SeedSlice (repository, "alice", at_eof);
 
-    var atEofRead = repository.ReadSliceMeta (id);
+    var at_eof_read = repository.ReadSliceMeta (id);
 
-    Assert.Equal (ReadSliceError.None, atEofRead.Error);
-    Assert.Equal ("alice", atEofRead.Meta.Identity);
+    Assert.Equal (ReadSliceError.None, at_eof_read.Error);
+    Assert.Equal ("alice", at_eof_read.Meta.Identity);
 
-    byte[] withLf = Concat (atEof, [0x0A, 0xFF, 0x00]);
-    context.WriteSliceBytes (id, withLf);
+    byte[] with_lf = Concat (at_eof, [0x0A, 0xFF, 0x00]);
+    context.WriteSliceBytes (id, with_lf);
 
-    var withLfRead = repository.ReadSliceMeta (id);
+    var with_lf_read = repository.ReadSliceMeta (id);
 
-    Assert.Equal (ReadSliceError.None, withLfRead.Error);
-    Assert.Equal ("alice", withLfRead.Meta.Identity);
+    Assert.Equal (ReadSliceError.None, with_lf_read.Error);
+    Assert.Equal ("alice", with_lf_read.Meta.Identity);
 
-    byte[] withNonLf = Concat (atEof, Encoding.UTF8.GetBytes ("x body"));
-    context.WriteSliceBytes (id, withNonLf);
+    byte[] with_non_lf = Concat (at_eof, Encoding.UTF8.GetBytes ("x body"));
+    context.WriteSliceBytes (id, with_non_lf);
 
-    var withNonLfRead = repository.ReadSliceMeta (id);
+    var with_non_lf_read = repository.ReadSliceMeta (id);
 
-    Assert.Equal (ReadSliceError.FrontMatterMalformed, withNonLfRead.Error);
-    Assert.Equal (default, withNonLfRead.Meta);
-    Assert.Equal (withNonLf, context.ReadSliceBytes (id));
+    Assert.Equal (
+      ReadSliceError.FrontMatterMalformed, with_non_lf_read.Error
+    );
+    Assert.Equal (default, with_non_lf_read.Meta);
+    Assert.Equal (with_non_lf, context.ReadSliceBytes (id));
   }
 
   [Fact]
-  public void ReadSlice_LargeBodyAndUnknownValueAllocationsStayBounded () {
+  public void ReadSliceMeta_LargeBodyAndUnknownValueAllocationsStayBounded () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
 
-    var bodyCreated = repository.CreateSlice ("alice");
+    var body_created = repository.CreateSlice ("alice");
 
-    Assert.Equal (CreateSliceError.None, bodyCreated.Error);
-    var bodyId = bodyCreated.Meta.Id;
+    Assert.Equal (CreateSliceError.None, body_created.Error);
+    var body_id = body_created.Meta.Id;
     byte[] header = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---\n"
     );
-    string bodyPath = context.GetSlicePath (bodyId);
+    string body_path = context.GetSlicePath (body_id);
     byte[] fill = new byte[64 * 1024];
     Array.Fill (fill, (byte)0xFF);
 
     using (FileStream stream = new (
-      bodyPath, FileMode.Create, FileAccess.Write, FileShare.None
+      body_path, FileMode.Create, FileAccess.Write, FileShare.None
     )) {
       stream.Write (header, 0, header.Length);
 
-      for (int index = 0; index < 512; index++) {
+      for (int index = 0; index < 512; index += 1) {
         stream.Write (fill, 0, fill.Length);
       }
     }
 
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceMetaLarge (bodyId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (body_id).Error
     );
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceMetaLarge (bodyId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (body_id).Error
     );
 
-    long bodyBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var bodyResult = repository.ReadSliceMetaLarge (bodyId);
-    long bodyAllocated =
-      GC.GetAllocatedBytesForCurrentThread () - bodyBefore;
+    long body_before = GC.GetAllocatedBytesForCurrentThread ();
+    var body_result = repository.ReadSliceMetaLarge (body_id);
+    long body_allocated =
+      GC.GetAllocatedBytesForCurrentThread () - body_before;
 
-    Assert.Equal (ReadSliceError.None, bodyResult.Error);
-    Assert.Equal ("alice", bodyResult.Meta.Identity);
+    Assert.Equal (ReadSliceError.None, body_result.Error);
+    Assert.Equal ("alice", body_result.Meta.Identity);
     Assert.True (
-      bodyAllocated < AllocationThreshold,
-      $"large body allocation: {bodyAllocated}"
+      body_allocated < AllocationThreshold,
+      $"large body allocation: {body_allocated}"
     );
 
-    var unknownCreated = repository.CreateSlice ("alice");
+    var unknown_created = repository.CreateSlice ("alice");
 
-    Assert.Equal (CreateSliceError.None, unknownCreated.Error);
-    var unknownId = unknownCreated.Meta.Id;
-    string unknownPath = context.GetSlicePath (unknownId);
-    byte[] unknownHeader = Encoding.UTF8.GetBytes (
+    Assert.Equal (CreateSliceError.None, unknown_created.Error);
+    var unknown_id = unknown_created.Meta.Id;
+    string unknown_path = context.GetSlicePath (unknown_id);
+    byte[] unknown_header = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\nunknown: "
     );
-    byte[] unknownFooter = Encoding.UTF8.GetBytes ("\n---");
-    byte[] valueChunk = new byte[64 * 1024];
-    Array.Fill (valueChunk, (byte)'x');
+    byte[] unknown_footer = Encoding.UTF8.GetBytes ("\n---");
+    byte[] value_chunk = new byte[64 * 1024];
+    Array.Fill (value_chunk, (byte)'x');
 
     using (FileStream stream = new (
-      unknownPath, FileMode.Create, FileAccess.Write, FileShare.None
+      unknown_path, FileMode.Create, FileAccess.Write, FileShare.None
     )) {
-      stream.Write (unknownHeader, 0, unknownHeader.Length);
+      stream.Write (unknown_header, 0, unknown_header.Length);
 
-      for (int index = 0; index < 16; index++) {
-        stream.Write (valueChunk, 0, valueChunk.Length);
+      for (int index = 0; index < 16; index += 1) {
+        stream.Write (value_chunk, 0, value_chunk.Length);
       }
 
-      stream.Write (unknownFooter, 0, unknownFooter.Length);
+      stream.Write (unknown_footer, 0, unknown_footer.Length);
     }
 
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceMetaLarge (unknownId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (unknown_id).Error
     );
     Assert.Equal (
-      ReadSliceError.None, repository.ReadSliceMetaLarge (unknownId).Error
+      ReadSliceError.None, repository.ReadSliceMetaLarge (unknown_id).Error
     );
 
-    long unknownBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var unknownResult = repository.ReadSliceMetaLarge (unknownId);
-    long unknownAllocated =
-      GC.GetAllocatedBytesForCurrentThread () - unknownBefore;
+    long unknown_before = GC.GetAllocatedBytesForCurrentThread ();
+    var unknown_result = repository.ReadSliceMetaLarge (unknown_id);
+    long unknown_allocated =
+      GC.GetAllocatedBytesForCurrentThread () - unknown_before;
 
-    Assert.Equal (ReadSliceError.None, unknownResult.Error);
-    Assert.Equal ("alice", unknownResult.Meta.Identity);
+    Assert.Equal (ReadSliceError.None, unknown_result.Error);
+    Assert.Equal ("alice", unknown_result.Meta.Identity);
     Assert.True (
-      unknownAllocated < AllocationThreshold,
-      $"unknown value allocation: {unknownAllocated}"
+      unknown_allocated < AllocationThreshold,
+      $"unknown value allocation: {unknown_allocated}"
     );
   }
 
   [Fact]
-  public void ReadSlice_InvalidDelimitersFailWithoutReadingWholeFile () {
+  public void ReadSliceMeta_InvalidDelimitersFailWithoutReadingWholeFile () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -221,57 +223,57 @@ public sealed class SliceFrontMatterTests {
     )) {
       stream.Write (Encoding.UTF8.GetBytes ("---x"), 0, 4);
 
-      for (int index = 0; index < 128; index++) {
+      for (int index = 0; index < 128; index += 1) {
         stream.Write (fill, 0, fill.Length);
       }
     }
 
-    long openingBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var openingResult = repository.ReadSliceMetaLarge (id);
-    long openingAllocated =
-      GC.GetAllocatedBytesForCurrentThread () - openingBefore;
+    long opening_before = GC.GetAllocatedBytesForCurrentThread ();
+    var opening_result = repository.ReadSliceMetaLarge (id);
+    long opening_allocated =
+      GC.GetAllocatedBytesForCurrentThread () - opening_before;
 
-    Assert.Equal (ReadSliceError.FrontMatterMissing, openingResult.Error);
+    Assert.Equal (ReadSliceError.FrontMatterMissing, opening_result.Error);
     Assert.True (
-      openingAllocated < AllocationThreshold,
-      $"invalid opening allocation: {openingAllocated}"
+      opening_allocated < AllocationThreshold,
+      $"invalid opening allocation: {opening_allocated}"
     );
 
-    byte[] validHeader = Encoding.UTF8.GetBytes (
+    byte[] valid_header = Encoding.UTF8.GetBytes (
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---"
     );
 
     using (FileStream stream = new (
       path, FileMode.Create, FileAccess.Write, FileShare.None
     )) {
-      stream.Write (validHeader, 0, validHeader.Length);
+      stream.Write (valid_header, 0, valid_header.Length);
       stream.Write (Encoding.UTF8.GetBytes ("x"), 0, 1);
 
-      for (int index = 0; index < 128; index++) {
+      for (int index = 0; index < 128; index += 1) {
         stream.Write (fill, 0, fill.Length);
       }
     }
 
-    long closingBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var closingResult = repository.ReadSliceMetaLarge (id);
-    long closingAllocated =
-      GC.GetAllocatedBytesForCurrentThread () - closingBefore;
+    long closing_before = GC.GetAllocatedBytesForCurrentThread ();
+    var closing_result = repository.ReadSliceMetaLarge (id);
+    long closing_allocated =
+      GC.GetAllocatedBytesForCurrentThread () - closing_before;
 
     Assert.Equal (
-      ReadSliceError.FrontMatterMalformed, closingResult.Error
+      ReadSliceError.FrontMatterMalformed, closing_result.Error
     );
     Assert.True (
-      closingAllocated < AllocationThreshold,
-      $"invalid closing allocation: {closingAllocated}"
+      closing_allocated < AllocationThreshold,
+      $"invalid closing allocation: {closing_allocated}"
     );
   }
 
   [Fact]
-  public void ReadSlice_AcceptsPlainScalarKeysAndArchivePreservesLines () {
+  public void ReadSliceMeta_AcceptsPlainScalarKeysAndArchivePreservesLines () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
-    string[] unknownLines = [
+    string[] unknown_lines = [
       "-: value0",
       "?: value0b",
       ":: value0c",
@@ -286,7 +288,7 @@ public sealed class SliceFrontMatterTests {
       "bad key: value8",
     ];
     string header = "---\nidentity: alice\ncreated: " + ValidCreated
-      + "\n" + string.Join ("\n", unknownLines) + "\n---";
+      + "\n" + string.Join ("\n", unknown_lines) + "\n---";
     var id = context.SeedSlice (
       repository, "alice", Encoding.UTF8.GetBytes (header)
     );
@@ -305,7 +307,7 @@ public sealed class SliceFrontMatterTests {
     );
     string[] lines = archived.Split ('\n');
 
-    Assert.Equal (4 + unknownLines.Length + 1, lines.Length);
+    Assert.Equal (4 + unknown_lines.Length + 1, lines.Length);
     Assert.Equal ("---", lines[0]);
     Assert.Equal ("identity: alice", lines[1]);
     Assert.Equal ("created: " + ValidCreated, lines[2]);
@@ -313,15 +315,15 @@ public sealed class SliceFrontMatterTests {
       "archived: ", lines[3], StringComparison.Ordinal
     );
 
-    for (int index = 0; index < unknownLines.Length; index++) {
-      Assert.Equal (unknownLines[index], lines[4 + index]);
+    for (int index = 0; index < unknown_lines.Length; index += 1) {
+      Assert.Equal (unknown_lines[index], lines[4 + index]);
     }
 
     Assert.Equal ("---", lines[^1]);
   }
 
   [Fact]
-  public void ReadSlice_RejectsInvalidPlainScalarKeysWithoutModify () {
+  public void ReadSliceMeta_RejectsInvalidPlainScalarKeysWithoutModify () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -329,7 +331,7 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
-    string[] invalidLines = [
+    string[] invalid_lines = [
       "- bad: value",
       "? bad: value",
       ": value",
@@ -350,7 +352,7 @@ public sealed class SliceFrontMatterTests {
       "a #b: value",
     ];
 
-    foreach (string line in invalidLines) {
+    foreach (string line in invalid_lines) {
       string text = "---\nidentity: alice\ncreated: " + ValidCreated
         + "\n" + line + "\n---";
       byte[] bytes = Encoding.UTF8.GetBytes (text);
@@ -366,7 +368,7 @@ public sealed class SliceFrontMatterTests {
   }
 
   [Fact]
-  public void ReadSlice_RejectsInvalidCalendarTimestamp () {
+  public void ReadSliceMeta_RejectsInvalidCalendarTimestamp () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -374,13 +376,13 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
-    string[] invalidTimestamps = [
+    string[] invalid_timestamps = [
       "2026-02-30T00:00:00Z",
       "2025-02-29T00:00:00Z",
       "0000-01-01T00:00:00Z",
     ];
 
-    foreach (string timestamp in invalidTimestamps) {
+    foreach (string timestamp in invalid_timestamps) {
       context.WriteSliceBytes (
         id,
         Encoding.UTF8.GetBytes (
@@ -398,7 +400,7 @@ public sealed class SliceFrontMatterTests {
       id,
       Encoding.UTF8.GetBytes (
         "---\nidentity: alice\ncreated: " + ValidCreated
-          + "\narchived: " + invalidTimestamps[0] + "\n---"
+          + "\narchived: " + invalid_timestamps[0] + "\n---"
       )
     );
 
@@ -409,7 +411,7 @@ public sealed class SliceFrontMatterTests {
   }
 
   [Fact]
-  public void ReadSlice_UsesColonSeparatorAndParsedKeySemantics () {
+  public void ReadSliceMeta_UsesColonSeparatorAndParsedKeySemantics () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -417,7 +419,7 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
-    string[] validTexts = [
+    string[] valid_texts = [
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---",
       "---\nidentity : alice\ncreated: " + ValidCreated + "\n---",
       "---\nidentity: alice\ncreated: " + ValidCreated
@@ -426,7 +428,7 @@ public sealed class SliceFrontMatterTests {
         + "\nbad key: one\nbad  key: two\n---",
     ];
 
-    foreach (string text in validTexts) {
+    foreach (string text in valid_texts) {
       context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (text));
 
       Assert.Equal (
@@ -434,18 +436,18 @@ public sealed class SliceFrontMatterTests {
       );
     }
 
-    byte[] noSeparator = Encoding.UTF8.GetBytes (
+    byte[] no_separator = Encoding.UTF8.GetBytes (
       "---\nidentity:alice\ncreated: " + ValidCreated + "\n---"
     );
-    context.WriteSliceBytes (id, noSeparator);
+    context.WriteSliceBytes (id, no_separator);
 
     Assert.Equal (
       ReadSliceError.FrontMatterMalformed,
       repository.ReadSliceMeta (id).Error
     );
-    Assert.Equal (noSeparator, context.ReadSliceBytes (id));
+    Assert.Equal (no_separator, context.ReadSliceBytes (id));
 
-    string[] duplicateUnknownTexts = [
+    string[] duplicate_unknown_texts = [
       "---\nidentity: alice\ncreated: " + ValidCreated
         + "\na:b: value\na:b: value\n---",
       "---\nidentity: alice\ncreated: " + ValidCreated
@@ -454,7 +456,7 @@ public sealed class SliceFrontMatterTests {
         + "\nunknown: one\nUNKNOWN: two\n---",
     ];
 
-    foreach (string text in duplicateUnknownTexts) {
+    foreach (string text in duplicate_unknown_texts) {
       context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (text));
 
       Assert.Equal (
@@ -499,41 +501,41 @@ public sealed class SliceFrontMatterTests {
   }
 
   [Fact]
-  public void ReadSlice_DistinguishesAppendNoneFromAbsentField () {
+  public void ReadSliceMeta_DistinguishesAppendNoneFromAbsentField () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
     var exclusive = repository.CreateSlice ("alice");
-    var appendNone = repository.CreateSliceAppend ("alice", SliceAppend.None);
+    var append_none = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, exclusive.Error);
-    Assert.Equal (CreateSliceError.None, appendNone.Error);
+    Assert.Equal (CreateSliceError.None, append_none.Error);
 
-    var exclusiveRead = repository.ReadSliceMeta (exclusive.Meta.Id);
-    var appendNoneRead = repository.ReadSliceMeta (appendNone.Meta.Id);
+    var exclusive_read = repository.ReadSliceMeta (exclusive.Meta.Id);
+    var append_none_read = repository.ReadSliceMeta (append_none.Meta.Id);
 
-    Assert.Equal (ReadSliceError.None, exclusiveRead.Error);
-    Assert.Equal (ReadSliceError.None, appendNoneRead.Error);
-    Assert.Equal (default, exclusiveRead.Meta.Append);
-    Assert.Equal (SliceAppend.None, appendNoneRead.Meta.Append);
+    Assert.Equal (ReadSliceError.None, exclusive_read.Error);
+    Assert.Equal (ReadSliceError.None, append_none_read.Error);
+    Assert.Equal (default, exclusive_read.Meta.Append);
+    Assert.Equal (SliceAppend.None, append_none_read.Meta.Append);
 
-    string exclusiveText = Encoding.UTF8.GetString (
+    string exclusive_text = Encoding.UTF8.GetString (
       context.ReadSliceBytes (exclusive.Meta.Id)
     );
-    string appendText = Encoding.UTF8.GetString (
-      context.ReadSliceBytes (appendNone.Meta.Id)
+    string append_text = Encoding.UTF8.GetString (
+      context.ReadSliceBytes (append_none.Meta.Id)
     );
 
     Assert.DoesNotContain (
-      "append:", exclusiveText, StringComparison.Ordinal
+      "append:", exclusive_text, StringComparison.Ordinal
     );
     Assert.Contains (
-      "append: None\n", appendText, StringComparison.Ordinal
+      "append: None\n", append_text, StringComparison.Ordinal
     );
   }
 
   [Fact]
-  public void ReadSlice_LongUnknownKeyAcrossReadBlocksAllocatesBounded () {
+  public void ReadSliceMeta_LongUnknownKeyAcrossReadBlocksAllocatesBounded () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -565,7 +567,7 @@ public sealed class SliceFrontMatterTests {
   }
 
   [Fact]
-  public void ReadSlice_LongStandardFieldValuesFailWithBoundedAllocation () {
+  public void ReadSliceMeta_LongFieldValuesFailWithBoundedAllocation () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -573,25 +575,25 @@ public sealed class SliceFrontMatterTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
-    string longValue = new ('a', 70 * 1024);
+    string long_value = new ('a', 70 * 1024);
     (string Text, ReadSliceError Error)[] cases = [
       (
-        "---\nidentity: " + longValue + "\ncreated: " + ValidCreated
+        "---\nidentity: " + long_value + "\ncreated: " + ValidCreated
           + "\n---",
         ReadSliceError.IdentityInvalid
       ),
       (
-        "---\nidentity: alice\ncreated: " + longValue + "\n---",
+        "---\nidentity: alice\ncreated: " + long_value + "\n---",
         ReadSliceError.TimestampInvalid
       ),
       (
         "---\nidentity: alice\ncreated: " + ValidCreated
-          + "\narchived: " + longValue + "\n---",
+          + "\narchived: " + long_value + "\n---",
         ReadSliceError.TimestampInvalid
       ),
       (
         "---\nidentity: alice\ncreated: " + ValidCreated
-          + "\nappend: " + longValue + "\n---",
+          + "\nappend: " + long_value + "\n---",
         ReadSliceError.AppendInvalid
       ),
     ];
@@ -615,7 +617,7 @@ public sealed class SliceFrontMatterTests {
   }
 
   [Fact]
-  public void ReadSlice_AllocationDoesNotGrowWithBodySize () {
+  public void ReadSliceMeta_AllocationDoesNotGrowWithBodySize () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -627,45 +629,53 @@ public sealed class SliceFrontMatterTests {
       "---\nidentity: alice\ncreated: " + ValidCreated + "\n---\n"
     );
     string path = context.GetSlicePath (id);
-    byte[] smallBody = new byte[1024];
-    byte[] largeBody = new byte[8 * 1024 * 1024];
-    Array.Fill (largeBody, (byte)0x5A);
-    File.WriteAllBytes (path, Concat (header, smallBody));
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
+    byte[] small_body = new byte[1024];
+    byte[] large_body = new byte[8 * 1024 * 1024];
+    Array.Fill (large_body, (byte)0x5A);
+    File.WriteAllBytes (path, Concat (header, small_body));
+    Assert.Equal (
+      ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error
+    );
+    Assert.Equal (
+      ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error
+    );
 
-    long smallBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var smallResult = repository.ReadSliceMetaLarge (id);
-    long smallAllocated =
-      GC.GetAllocatedBytesForCurrentThread () - smallBefore;
+    long small_before = GC.GetAllocatedBytesForCurrentThread ();
+    var small_result = repository.ReadSliceMetaLarge (id);
+    long small_allocated =
+      GC.GetAllocatedBytesForCurrentThread () - small_before;
 
-    File.WriteAllBytes (path, Concat (header, largeBody));
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
-    Assert.Equal (ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error);
+    File.WriteAllBytes (path, Concat (header, large_body));
+    Assert.Equal (
+      ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error
+    );
+    Assert.Equal (
+      ReadSliceError.None, repository.ReadSliceMetaLarge (id).Error
+    );
 
-    long largeBefore = GC.GetAllocatedBytesForCurrentThread ();
-    var largeResult = repository.ReadSliceMetaLarge (id);
-    long largeAllocated =
-      GC.GetAllocatedBytesForCurrentThread () - largeBefore;
+    long large_before = GC.GetAllocatedBytesForCurrentThread ();
+    var large_result = repository.ReadSliceMetaLarge (id);
+    long large_allocated =
+      GC.GetAllocatedBytesForCurrentThread () - large_before;
 
-    Assert.Equal (ReadSliceError.None, smallResult.Error);
-    Assert.Equal (ReadSliceError.None, largeResult.Error);
+    Assert.Equal (ReadSliceError.None, small_result.Error);
+    Assert.Equal (ReadSliceError.None, large_result.Error);
     Assert.True (
-      smallAllocated < AllocationThreshold,
-      $"small body allocation: {smallAllocated}"
+      small_allocated < AllocationThreshold,
+      $"small body allocation: {small_allocated}"
     );
     Assert.True (
-      largeAllocated < AllocationThreshold,
-      $"large body allocation: {largeAllocated}"
+      large_allocated < AllocationThreshold,
+      $"large body allocation: {large_allocated}"
     );
     Assert.True (
-      largeAllocated - smallAllocated < 1024,
-      $"small: {smallAllocated}, large: {largeAllocated}"
+      large_allocated - small_allocated < 1024,
+      $"small: {small_allocated}, large: {large_allocated}"
     );
   }
 
   [Fact]
-  public void ReadSlice_RejectsArchivedWithAppendInEitherOrder () {
+  public void ReadSliceMeta_RejectsArchivedWithAppendInEitherOrder () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -705,43 +715,43 @@ public sealed class SliceFrontMatterTests {
     );
     var layout = SliceFrontMatter.ReadFileLayout (handle);
     var fields = layout.Fields;
-    uint bodyStart = layout.BodyStart;
-    uint contentEnd = layout.ContentEnd;
+    uint body_start = layout.BodyStart;
+    uint content_end = layout.ContentEnd;
     var error = layout.Error;
 
     Assert.Equal (ReadSliceError.None, error);
     Assert.Equal ("alice", fields.Identity);
-    Assert.Equal (ValidCreatedTime, fields.Created);
+    Assert.Equal (_valid_created_time, fields.Created);
     Assert.Equal (default, fields.Append);
     Assert.Equal (default, fields.Archived);
 
-    int identityStart = text.IndexOf ("identity:", StringComparison.Ordinal);
-    int createdStart = text.IndexOf ("created:", StringComparison.Ordinal);
-    int closingStart = text.IndexOf ("\n---", StringComparison.Ordinal) + 1;
+    int identity_start = text.IndexOf ("identity:", StringComparison.Ordinal);
+    int created_start = text.IndexOf ("created:", StringComparison.Ordinal);
+    int closing_start = text.IndexOf ("\n---", StringComparison.Ordinal) + 1;
 
-    Assert.Equal ((uint)identityStart, layout.Lines.Identity.Start);
+    Assert.Equal ((uint)identity_start, layout.Lines.Identity.Start);
     Assert.Equal (
-      (uint)(identityStart + "identity: alice\n".Length),
+      (uint)(identity_start + "identity: alice\n".Length),
       layout.Lines.Identity.End
     );
-    Assert.Equal ((uint)createdStart, layout.Lines.Created.Start);
+    Assert.Equal ((uint)created_start, layout.Lines.Created.Start);
     Assert.Equal (
-      (uint)(createdStart + "created: ".Length + ValidCreated.Length + 1),
+      (uint)(created_start + "created: ".Length + ValidCreated.Length + 1),
       layout.Lines.Created.End
     );
     Assert.True (layout.Lines.Append.IsEmpty);
     Assert.True (layout.Lines.Archived.IsEmpty);
-    Assert.Equal ((uint)closingStart, contentEnd);
+    Assert.Equal ((uint)closing_start, content_end);
     Assert.Equal (
       "\nbody",
       Encoding.UTF8.GetString (
-        bytes, (int)bodyStart, bytes.Length - (int)bodyStart
+        bytes, (int)body_start, bytes.Length - (int)body_start
       )
     );
   }
 
   [Fact]
-  public void ReadFileLayout_RejectsFilesAboveTwoMegabyteThresholdExceptLarge () {
+  public void ReadFileLayout_RejectsAboveTwoMegabyteExceptLarge () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -767,28 +777,28 @@ public sealed class SliceFrontMatterTests {
 
     WriteFileOfLength (threshold);
 
-    using var atHandle = File.OpenHandle (
+    using var at_handle = File.OpenHandle (
       path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
     );
-    var atThreshold = SliceFrontMatter.ReadFileLayout (atHandle);
+    var at_threshold = SliceFrontMatter.ReadFileLayout (at_handle);
 
-    Assert.Equal (ReadSliceError.None, atThreshold.Error);
+    Assert.Equal (ReadSliceError.None, at_threshold.Error);
 
     WriteFileOfLength (threshold + 1);
 
-    using var aboveHandle = File.OpenHandle (
+    using var above_handle = File.OpenHandle (
       path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
     );
-    var aboveThreshold = SliceFrontMatter.ReadFileLayout (aboveHandle);
+    var above_threshold = SliceFrontMatter.ReadFileLayout (above_handle);
 
-    Assert.Equal (ReadSliceError.FileTooLarge, aboveThreshold.Error);
-    using var largeHandle = File.OpenHandle (
+    Assert.Equal (ReadSliceError.FileTooLarge, above_threshold.Error);
+    using var large_handle = File.OpenHandle (
       path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
     );
 
     Assert.Equal (
       ReadSliceError.None,
-      SliceFrontMatter.ReadLargeFileLayout (largeHandle).Error
+      SliceFrontMatter.ReadLargeFileLayout (large_handle).Error
     );
 
     var read = repository.ReadSliceMeta (id);
@@ -826,32 +836,34 @@ public sealed class SliceFrontMatterTests {
     var layout = SliceFrontMatter.ReadFileLayout (handle);
 
     Assert.Equal (ReadSliceError.FileTooLarge, layout.Error);
-
-    var read = repository.ReadSliceMeta (id);
-
-    Assert.Equal (ReadSliceError.FileTooLarge, read.Error);
+    Assert.Equal (
+      ReadSliceError.FileTooLarge, repository.ReadSliceMeta (id).Error
+    );
+    Assert.Equal (
+      ReadSliceError.FileTooLarge, repository.ReadSliceMetaLarge (id).Error
+    );
   }
 
-  private static string BuildPadPrefixTo (int targetLength) {
+  private static string BuildPadPrefixTo (int target_length) {
     const string opening = "---\n";
     const string key = "pad: ";
-    int remaining = targetLength - opening.Length - key.Length - 1;
+    int remaining = target_length - opening.Length - key.Length - 1;
 
     if (remaining <= 0) {
-      throw new ArgumentOutOfRangeException (nameof (targetLength));
+      throw new ArgumentOutOfRangeException (nameof (target_length));
     }
 
     return opening + key + new string ('p', remaining) + "\n";
   }
 
-  private static string BuildValidPrefixOfLength (int targetLength) {
+  private static string BuildValidPrefixOfLength (int target_length) {
     const string standard = "---\nidentity: alice\ncreated: "
       + ValidCreated + "\n";
     const string key = "pad: ";
-    int remaining = targetLength - standard.Length - key.Length - 1;
+    int remaining = target_length - standard.Length - key.Length - 1;
 
     if (remaining <= 0) {
-      throw new ArgumentOutOfRangeException (nameof (targetLength));
+      throw new ArgumentOutOfRangeException (nameof (target_length));
     }
 
     return standard + key + new string ('p', remaining) + "\n";

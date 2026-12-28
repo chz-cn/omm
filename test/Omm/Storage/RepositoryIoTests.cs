@@ -1,7 +1,6 @@
 // Copyright (c) 2026 chz-cn
 // SPDX-License-Identifier: Apache-2.0
 
-using System;
 using System.IO;
 
 using Omm.Slices;
@@ -15,8 +14,8 @@ public sealed class RepositoryIoTests {
   [Fact]
   public void ReadMap_IoFailureReturnsErrorWithoutThrowing () {
     using var context = new SliceTestContext ();
-    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
-    _ = Directory.CreateDirectory (mapPath);
+    string map_path = Path.Combine (context.RepositoryPath, "omm.map");
+    _ = Directory.CreateDirectory (map_path);
 
     Assert.Equal (
       ReadMapError.IoFailure,
@@ -49,66 +48,64 @@ public sealed class RepositoryIoTests {
     var appended = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
     Assert.Equal (CreateSliceError.None, appended.Error);
-    var appendedId = appended.Meta.Id;
-    string appendedPath = context.GetSlicePath (appendedId);
-    File.Delete (appendedPath);
-    _ = Directory.CreateDirectory (appendedPath);
+    var appended_id = appended.Meta.Id;
+    string appended_path = context.GetSlicePath (appended_id);
+    File.Delete (appended_path);
+    _ = Directory.CreateDirectory (appended_path);
 
     Assert.Equal (
       AppendSliceError.IoFailure,
-      repository.Append (appendedId, "alice", [0x41])
+      repository.Append (appended_id, "alice", [0x41])
     );
-    Assert.True (File.Exists (context.GetLockPath (appendedId)));
+    Assert.True (File.Exists (context.GetLockPath (appended_id)));
     Assert.Equal (
-      ArchiveSliceError.IoFailure, repository.Archive (appendedId)
+      ArchiveSliceError.IoFailure, repository.Archive (appended_id)
     );
-    Assert.True (File.Exists (context.GetLockPath (appendedId)));
-    AssertNoTempFiles (context.Path);
+    Assert.True (File.Exists (context.GetLockPath (appended_id)));
+    AssertNoTempFiles (context);
   }
 
   [Fact]
   public void TryOpen_ExistingFileAndInvalidComponentsReturnIoFailure () {
     using var context = new SliceTestContext ();
-    string existingFile = Path.Combine (context.Path, "repo-as-file");
-    File.WriteAllText (existingFile, "{}");
+    string existing_file = Path.Combine (context.Path, "repo-as-file");
+    File.WriteAllText (existing_file, "{}");
 
     Assert.Equal (
       OpenRepositoryError.IoFailure,
-      Repository.TryOpen (existingFile).Error
+      Repository.TryOpen (existing_file).Error
     );
     Assert.Equal (
       OpenRepositoryError.IoFailure,
       Repository.TryOpen (
-        Path.Combine (existingFile, "nested")
+        Path.Combine (existing_file, "nested")
       ).Error
     );
   }
 
   [Fact]
-  public void TryOpen_DeniedRepositoryReturnsIoFailure () {
+  public void TryOpen_BlockedLockOrTempComponentReturnsIoFailure () {
     using var context = new SliceTestContext ();
-    FilePermissionScope? scope =
-      FilePermissionScope.TryDenyDirectoryList (
-        context.RepositoryPath
-      );
+    string lock_path = Path.Combine (context.RepositoryPath, "lock");
+    File.WriteAllText (lock_path, "blocked");
 
-    try {
-      if (scope is null) {
-        return;
-      }
+    Assert.Equal (
+      OpenRepositoryError.IoFailure,
+      Repository.TryOpen (context.RepositoryPath).Error
+    );
 
-      Assert.Equal (
-        OpenRepositoryError.IoFailure,
-        Repository.TryOpen (context.RepositoryPath).Error
-      );
-    }
-    finally {
-      scope?.Dispose ();
-    }
+    File.Delete (lock_path);
+    string temp_path = Path.Combine (context.RepositoryPath, "tmp");
+    File.WriteAllText (temp_path, "blocked");
+
+    Assert.Equal (
+      OpenRepositoryError.IoFailure,
+      Repository.TryOpen (context.RepositoryPath).Error
+    );
   }
 
   [Fact]
-  public void ReadSliceAndReadMap_FilePathComponentsReturnIoFailure () {
+  public void ReadSliceMetaAndReadMap_FilePathComponentsReturnErrors () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -122,7 +119,7 @@ public sealed class RepositoryIoTests {
 
     var read = repository.ReadSliceMeta (id);
 
-    Assert.Equal (ReadSliceError.IoFailure, read.Error);
+    Assert.Equal (ReadSliceError.SliceNotFound, read.Error);
     Assert.Equal (default (SliceMeta), read.Meta);
 
     Directory.Delete (context.RepositoryPath, true);
@@ -138,7 +135,7 @@ public sealed class RepositoryIoTests {
   }
 
   [Fact]
-  public void AppendAndArchive_FileBucketReturnsIoFailure () {
+  public void AppendAndArchive_FileBucketReturnsSliceNotFound () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -151,19 +148,19 @@ public sealed class RepositoryIoTests {
     File.WriteAllText (bucket, "not-a-directory");
 
     Assert.Equal (
-      AppendSliceError.IoFailure,
+      AppendSliceError.SliceNotFound,
       repository.Append (id, "alice", [0x41])
     );
     Assert.Equal (
-      ArchiveSliceError.IoFailure, repository.Archive (id)
+      ArchiveSliceError.SliceNotFound, repository.Archive (id)
     );
     Assert.True (File.Exists (bucket));
     Assert.True (File.Exists (context.GetLockPath (id)));
-    AssertNoTempFiles (context.Path);
+    AssertNoTempFiles (context);
   }
 
   [Fact]
-  public void AppendAndArchive_DeniedBucketReturnsIoFailure () {
+  public void AppendAndArchive_DeniedTempDirectoryReturnsIoFailure () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -172,9 +169,10 @@ public sealed class RepositoryIoTests {
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
     byte[] original = context.ReadSliceBytes (id);
-    string bucket = context.GetSliceDirectory (id);
     FilePermissionScope? scope =
-      FilePermissionScope.TryDenyDirectoryWrite (bucket);
+      FilePermissionScope.TryDenyDirectoryWrite (
+        context.GetTempDirectory ()
+      );
 
     try {
       if (scope is null) {
@@ -195,7 +193,7 @@ public sealed class RepositoryIoTests {
 
     Assert.Equal (original, context.ReadSliceBytes (id));
     Assert.True (File.Exists (context.GetLockPath (id)));
-    AssertNoTempFiles (context.Path);
+    AssertNoTempFiles (context);
   }
 
   [Fact]
@@ -217,7 +215,7 @@ public sealed class RepositoryIoTests {
       ArchiveSliceError.SliceNotFound, repository.Archive (id)
     );
     Assert.True (File.Exists (context.GetLockPath (id)));
-    AssertNoTempFiles (context.Path);
+    AssertNoTempFiles (context);
 
     SliceId missing = SliceId.New ();
 
@@ -239,17 +237,12 @@ public sealed class RepositoryIoTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
-    Assert.Equal (
-      AppendSliceError.None,
-      repository.Append (id, "alice", [0x41])
-    );
     byte[] original = context.ReadSliceBytes (id);
-    string bucket = context.GetSliceDirectory (id);
-    string lockPath = context.GetLockPath (id);
-    File.WriteAllBytes (lockPath, [0x01]);
-
+    string lock_path = context.GetLockPath (id);
     FilePermissionScope? scope =
-      FilePermissionScope.TryDenyDirectoryWrite (bucket);
+      FilePermissionScope.TryDenyDirectoryWrite (
+        context.GetLockDirectory ()
+      );
 
     try {
       if (scope is null) {
@@ -258,31 +251,104 @@ public sealed class RepositoryIoTests {
 
       Assert.Equal (
         AppendSliceError.IoFailure,
-        repository.Append (id, "alice", [0x42])
+        repository.Append (id, "alice", [0x41])
       );
       Assert.Equal (original, context.ReadSliceBytes (id));
-      Assert.Equal ([0x01], File.ReadAllBytes (lockPath));
+      Assert.False (File.Exists (lock_path));
 
       Assert.Equal (
         ArchiveSliceError.IoFailure, repository.Archive (id)
       );
       Assert.Equal (original, context.ReadSliceBytes (id));
-      Assert.Equal ([0x01], File.ReadAllBytes (lockPath));
-      Assert.Empty (
-        Directory.GetFiles (bucket, ".omm-lock-probe-*")
-      );
+      Assert.False (File.Exists (lock_path));
+      AssertNoTempFiles (context);
     }
     finally {
       scope?.Dispose ();
-      File.Delete (lockPath);
     }
   }
 
-  private static void AssertNoTempFiles (string directory) {
-    foreach (string file in Directory.GetFiles (
-      directory, "*.tmp", SearchOption.AllDirectories
-    )) {
-      Assert.Fail ($"leftover temp file: {file}");
+  [Fact]
+  public void AppendAndArchive_MissingLockDirectoryReturnsNotFound () {
+    using var context = new SliceTestContext ();
+    context.AddIdentity ("alice");
+    var repository = context.Open ();
+    var created = repository.CreateSliceAppend ("alice", SliceAppend.None);
+
+    Assert.Equal (CreateSliceError.None, created.Error);
+    var id = created.Meta.Id;
+    byte[] original = context.ReadSliceBytes (id);
+
+    Directory.Delete (context.GetLockDirectory (), true);
+
+    Assert.Equal (
+      AppendSliceError.LockDirectoryNotFound,
+      repository.Append (id, "alice", [0x41])
+    );
+    Assert.Equal (
+      ArchiveSliceError.LockDirectoryNotFound, repository.Archive (id)
+    );
+    Assert.Equal (original, context.ReadSliceBytes (id));
+    Assert.False (Directory.Exists (context.GetLockDirectory ()));
+    AssertNoTempFiles (context);
+  }
+
+  [Fact]
+  public void AppendAndArchive_MissingTempDirectoryReturnsNotFound () {
+    using var context = new SliceTestContext ();
+    context.AddIdentity ("alice");
+    var repository = context.Open ();
+    var created = repository.CreateSliceAppend ("alice", SliceAppend.None);
+
+    Assert.Equal (CreateSliceError.None, created.Error);
+    var id = created.Meta.Id;
+    byte[] original = context.ReadSliceBytes (id);
+
+    Directory.Delete (context.GetTempDirectory (), true);
+
+    Assert.Equal (
+      AppendSliceError.TempDirectoryNotFound,
+      repository.Append (id, "alice", [0x41])
+    );
+    Assert.Equal (
+      ArchiveSliceError.TempDirectoryNotFound, repository.Archive (id)
+    );
+    Assert.Equal (original, context.ReadSliceBytes (id));
+    Assert.True (File.Exists (context.GetLockPath (id)));
+    Assert.False (Directory.Exists (context.GetTempDirectory ()));
+  }
+
+  [Fact]
+  public void CreateSlice_MissingTempDirectoryReturnsNotFound () {
+    using var context = new SliceTestContext ();
+    context.AddIdentity ("alice");
+    var repository = context.Open ();
+
+    Directory.Delete (context.GetTempDirectory (), true);
+
+    Assert.Equal (
+      CreateSliceError.TempDirectoryNotFound,
+      repository.CreateSlice ("alice").Error
+    );
+    Assert.Equal (
+      CreateSliceError.TempDirectoryNotFound,
+      repository.CreateSliceAppend ("alice", SliceAppend.Divider).Error
+    );
+    Assert.Equal (0, context.CountSliceFiles ());
+    Assert.Empty (
+      Directory.GetFileSystemEntries (context.GetLockDirectory ())
+    );
+  }
+
+  private static void AssertNoTempFiles (SliceTestContext context) {
+    string temp_directory = context.GetTempDirectory ();
+
+    if (!Directory.Exists (temp_directory)) {
+      return;
     }
+
+    string[] entries = Directory.GetFileSystemEntries (temp_directory);
+
+    Assert.Empty (entries);
   }
 }

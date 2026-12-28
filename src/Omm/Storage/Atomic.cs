@@ -8,6 +8,7 @@ using System.Threading;
 
 using Microsoft.Win32.SafeHandles;
 
+using Omm.Paths;
 using Omm.Slices;
 
 namespace Omm.Storage;
@@ -15,12 +16,20 @@ namespace Omm.Storage;
 public readonly struct Atomic {
   private const int MaxLockRetries = 3;
   private const int BaseLockDelayMilliseconds = 10;
-  private const int CopyBufferSize = 4096;
 
   private readonly string _path;
 
-  public Atomic (string path) {
+  private Atomic (string path) {
     this._path = path;
+  }
+
+  public static (Atomic Atomic, AtomicCreateError Error) TryCreate (
+    string path) {
+    if (!PathRules.IsUsablePath (path)) {
+      return (default, AtomicCreateError.InvalidPath);
+    }
+
+    return (new Atomic (path), AtomicCreateError.None);
   }
 
   public (SafeFileHandle Handler, AtomicOpenError Error) TryOpen () {
@@ -46,9 +55,6 @@ public readonly struct Atomic {
     catch (UnauthorizedAccessException) {
       return (null!, AtomicOpenError.IoFailure);
     }
-    catch (ArgumentException) {
-      return (null!, AtomicOpenError.IoFailure);
-    }
     catch (NotSupportedException) {
       return (null!, AtomicOpenError.IoFailure);
     }
@@ -59,6 +65,10 @@ public readonly struct Atomic {
 
   public static (SafeFileHandle Handle, LockError Error) TryLock (
     string lock_path) {
+    if (!PathRules.IsUsablePath (lock_path)) {
+      return (null!, LockError.InvalidPath);
+    }
+
     try {
       var handle = File.OpenHandle (
         lock_path,
@@ -84,14 +94,20 @@ public readonly struct Atomic {
     catch (UnauthorizedAccessException) {
       return (null!, LockError.IoFailure);
     }
-    catch (ArgumentException) {
-      return (null!, LockError.IoFailure);
-    }
     catch (NotSupportedException) {
       return (null!, LockError.IoFailure);
     }
     catch (SecurityException) {
       return (null!, LockError.IoFailure);
+    }
+
+    static bool IsLockContention (IOException exception) {
+      int code = exception.HResult & 0xFFFF;
+
+      return OperatingSystem.IsWindows () switch {
+        true => code is 0x20 or 0x21,
+        false => code is 0x0B,
+      };
     }
   }
 
@@ -106,7 +122,7 @@ public readonly struct Atomic {
         return (handle, error);
       }
 
-      TimeSpan delay = TimeSpan.FromMilliseconds (
+      var delay = TimeSpan.FromMilliseconds (
         BaseLockDelayMilliseconds << attempt
       );
 
@@ -117,6 +133,10 @@ public readonly struct Atomic {
 
   public static (SafeFileHandle Handle, TempError Error) CreateTemp (
     string temp_path) {
+    if (!PathRules.IsUsablePath (temp_path)) {
+      return (null!, TempError.InvalidPath);
+    }
+
     try {
       var handle = File.OpenHandle (
         temp_path, FileMode.CreateNew, FileAccess.Write, FileShare.None
@@ -136,9 +156,6 @@ public readonly struct Atomic {
     catch (UnauthorizedAccessException) {
       return (null!, TempError.IoFailure);
     }
-    catch (ArgumentException) {
-      return (null!, TempError.IoFailure);
-    }
     catch (NotSupportedException) {
       return (null!, TempError.IoFailure);
     }
@@ -148,6 +165,10 @@ public readonly struct Atomic {
   }
 
   public CommitError Commit (string temp_path, bool overwrite) {
+    if (!PathRules.IsUsablePath (temp_path)) {
+      return CommitError.InvalidPath;
+    }
+
     try {
       File.Move (temp_path, this._path, overwrite);
       return CommitError.None;
@@ -166,28 +187,33 @@ public readonly struct Atomic {
     catch (UnauthorizedAccessException) {
       return CommitError.IoFailure;
     }
-    catch (ArgumentException) {
-      return CommitError.IoFailure;
-    }
     catch (NotSupportedException) {
       return CommitError.IoFailure;
     }
     catch (SecurityException) {
       return CommitError.IoFailure;
     }
+
+
+    static bool IsAlreadyExists (IOException exception) {
+      int code = exception.HResult & 0xFFFF;
+
+      return OperatingSystem.IsWindows () switch {
+        true => code is 0x50 or 0xB7,
+        false => code is 0x11,
+      };
+    }
   }
 
   public static void DeleteTemp (string temp_path)
     => File.Delete (temp_path);
 
-  public static uint TryGetLength (SafeFileHandle handle) {
-    long length = RandomAccess.GetLength (handle);
-
-    return (length is > 0 and <= uint.MaxValue) switch {
-      true => (uint)length,
-      false => 0,
+  public static uint TryGetLength (SafeFileHandle handle)
+    => RandomAccess.GetLength (handle) switch {
+      < 0 => 0,
+      >= uint.MaxValue => 0,
+      var len => (uint)len,
     };
-  }
 
   public static bool TryWrite (
     SafeFileHandle handle, ReadOnlySpan<byte> data, ref uint position) {
@@ -205,6 +231,7 @@ public readonly struct Atomic {
     uint start,
     uint length,
     SafeFileHandle destination,
+    Span<byte> buffer,
     ref uint position
   ) {
     if (length is 0) {
@@ -215,7 +242,6 @@ public readonly struct Atomic {
       return false;
     }
 
-    Span<byte> buffer = stackalloc byte[CopyBufferSize];
     uint read_position = start;
     uint remaining = length;
 
@@ -241,23 +267,5 @@ public readonly struct Atomic {
   public static bool TryFlush (SafeFileHandle handle) {
     RandomAccess.FlushToDisk (handle);
     return true;
-  }
-
-  private static bool IsLockContention (IOException exception) {
-    int code = exception.HResult & 0xFFFF;
-
-    return OperatingSystem.IsWindows () switch {
-      true => code is 0x20 or 0x21,
-      false => code is 0x0B,
-    };
-  }
-
-  private static bool IsAlreadyExists (IOException exception) {
-    int code = exception.HResult & 0xFFFF;
-
-    return OperatingSystem.IsWindows () switch {
-      true => code is 0x50 or 0xB7,
-      false => code is 0x11,
-    };
   }
 }

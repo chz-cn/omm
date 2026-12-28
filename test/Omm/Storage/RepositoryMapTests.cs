@@ -17,7 +17,10 @@ file ref struct List {
 
   public readonly List GetEnumerator () => this;
 
-  public bool MoveNext () => ++this._i < 14;
+  public bool MoveNext () {
+    this._i += 1;
+    return this._i < 14;
+  }
 
   public readonly ReadOnlySpan<byte> Current => this._i switch {
     1 => "\uFEFFp path\n"u8,
@@ -42,7 +45,10 @@ file ref struct InvalidList {
 
   public readonly InvalidList GetEnumerator () => this;
 
-  public bool MoveNext () => ++this._i < 6;
+  public bool MoveNext () {
+    this._i += 1;
+    return this._i < 6;
+  }
 
   public readonly ReadOnlySpan<byte> Current => this._i switch {
     1 => "P path\n"u8,
@@ -133,10 +139,10 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_ParsesLargeLinesAcrossBufferBoundaries () {
     using var context = new SliceTestContext ();
-    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+    string map_path = Path.Combine (context.RepositoryPath, "omm.map");
     string path = new ('x', 20000);
     string map = "p " + path + "\nq second\n";
-    File.WriteAllBytes (mapPath, Encoding.UTF8.GetBytes (map));
+    File.WriteAllBytes (map_path, Encoding.UTF8.GetBytes (map));
 
     var (entries, error) = Link.ReadMap (context.RepositoryPath);
 
@@ -148,9 +154,9 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_AcceptsFinalLineWithoutTrailingNewline () {
     using var context = new SliceTestContext ();
-    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+    string map_path = Path.Combine (context.RepositoryPath, "omm.map");
 
-    File.WriteAllBytes (mapPath, "p D:/path"u8.ToArray ());
+    File.WriteAllBytes (map_path, "p D:/path"u8.ToArray ());
 
     var (entries, error) = Link.ReadMap (context.RepositoryPath);
 
@@ -162,15 +168,15 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_IgnoresEmptyLinesAndAcceptsEmptyFile () {
     using var context = new SliceTestContext ();
-    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
-    File.WriteAllBytes (mapPath, []);
+    string map_path = Path.Combine (context.RepositoryPath, "omm.map");
+    File.WriteAllBytes (map_path, []);
 
     var (entries, err) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, err);
     Assert.Empty (entries);
 
-    File.WriteAllBytes (mapPath, Encoding.UTF8.GetBytes ("\n\n\n"));
+    File.WriteAllBytes (map_path, Encoding.UTF8.GetBytes ("\n\n\n"));
 
     (entries, err) = Link.ReadMap (context.RepositoryPath);
 
@@ -181,10 +187,10 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_RejectsBomCrlfInvalidUtf8AndMalformedLines () {
     using var context = new SliceTestContext ();
-    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+    string map_path = Path.Combine (context.RepositoryPath, "omm.map");
 
     foreach (var text in new List ()) {
-      File.WriteAllBytes (mapPath, text);
+      File.WriteAllBytes (map_path, text);
 
       Assert.Equal (
         ReadMapError.MapMalformed,
@@ -196,10 +202,10 @@ public static class RepositoryMapTests {
   [Fact]
   public static void ReadMap_RejectsInvalidRecordIdAndDuplicates () {
     using var context = new SliceTestContext ();
-    string mapPath = Path.Combine (context.RepositoryPath, "omm.map");
+    string map_path = Path.Combine (context.RepositoryPath, "omm.map");
 
     foreach (var text in new InvalidList ()) {
-      File.WriteAllBytes (mapPath, text);
+      File.WriteAllBytes (map_path, text);
 
       Assert.Equal (
         ReadMapError.RepositoryIdInvalid,
@@ -207,7 +213,7 @@ public static class RepositoryMapTests {
       );
     }
 
-    File.WriteAllBytes (mapPath, "p one\np two\n"u8);
+    File.WriteAllBytes (map_path, "p one\np two\n"u8);
 
     Assert.Equal (
       ReadMapError.DuplicateRepositoryId,
@@ -216,7 +222,7 @@ public static class RepositoryMapTests {
   }
 
   [Fact]
-  public static void GenerateLink_AcceptsValidRepositoryIdsAndProducesNoNewline () {
+  public static void GenerateLink_AcceptsValidIdsAndProducesNoNewline () {
     ReadOnlySpan<string> valid_ids = [
       "project",
       "a-b.c:d",
@@ -258,7 +264,7 @@ public static class RepositoryMapTests {
       var (link, err) = Link.Generate (id, FixedId);
 
       Assert.Equal (GenerateLinkError.RepositoryIdInvalid, err);
-      Assert.Equal ("", link);
+      Assert.Null (link);
     }
   }
 
@@ -269,6 +275,6 @@ public static class RepositoryMapTests {
       new SliceId (0, 0)
     );
     Assert.Equal (GenerateLinkError.InvalidUuid, err);
-    Assert.Equal ("", link);
+    Assert.Null (link);
   }
 }

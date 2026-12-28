@@ -61,9 +61,6 @@ public static class ConfigFile {
     catch (UnauthorizedAccessException) {
       return (default, CreateSliceError.IoFailure);
     }
-    catch (ArgumentException) {
-      return (default, CreateSliceError.ConfigPathInvalid);
-    }
     catch (NotSupportedException) {
       return (default, CreateSliceError.ConfigPathInvalid);
     }

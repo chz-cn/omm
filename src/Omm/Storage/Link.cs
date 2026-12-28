@@ -10,6 +10,7 @@ using System.Text;
 
 using Microsoft.Win32.SafeHandles;
 
+using Omm.Paths;
 using Omm.Slices;
 
 using Dict = System.Collections.Frozen.FrozenDictionary<string, string>;
@@ -85,7 +86,7 @@ public static class Link {
 
   private static (Dict Entries, ReadMapError Error) ReadMapFile (
     string root) {
-    if (string.IsNullOrWhiteSpace (root)) {
+    if (!PathRules.IsUsablePath (root)) {
       return (null!, ReadMapError.RepositoryNotFound);
     }
 
@@ -115,9 +116,6 @@ public static class Link {
     }
     catch (UnauthorizedAccessException) {
       return (null!, ReadMapError.IoFailure);
-    }
-    catch (ArgumentException) {
-      return (null!, ReadMapError.RepositoryNotFound);
     }
     catch (NotSupportedException) {
       return (null!, ReadMapError.IoFailure);
