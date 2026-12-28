@@ -3,24 +3,37 @@
 
 namespace Omm.Yaml;
 
+/// <summary>Describes the result of feeding one byte to the decoder.</summary>
 public enum Utf8FeedStatus {
+  /// <summary>The byte completed a single-byte ASCII character.</summary>
   Ascii = 0,
+  /// <summary>The byte completed a multi-byte Unicode code point.</summary>
   Codepoint = 1,
+  /// <summary>The byte started or continued an incomplete sequence.</summary>
   NeedMore = 2,
+  /// <summary>The byte is not valid at this position.</summary>
   Invalid = 3,
 }
 
+/// <summary>Incrementally decodes UTF-8 bytes into code points.</summary>
 public struct Utf8Decoder {
   private int _expected;
   private int _min;
   private int _max;
   private int _codepoint;
 
+  /// <summary>Gets a value indicating an incomplete sequence.</summary>
   public readonly bool IsPending => this._expected > 0;
 
+  /// <summary>Checks whether a byte cannot lead a UTF-8 sequence.</summary>
+  /// <param name="value">The byte to check.</param>
   public static bool IsInvalidLead (byte value)
     => value is >= 0x80 and (<= 0xC1 or >= 0xF5);
 
+  /// <summary>Feeds one byte to the decoder.</summary>
+  /// <param name="value">The byte to decode.</param>
+  /// <param name="codepoint">Decoded code point when one completes.</param>
+  /// <returns>The decoder state after consuming the byte.</returns>
   public Utf8FeedStatus Feed (byte value, out int codepoint) {
     codepoint = 0;
 

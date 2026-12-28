@@ -12,16 +12,22 @@ using System.Security.Cryptography;
 
 namespace Omm.Slices;
 
+/// <summary>Identifies a slice with a 128-bit version-4 UUID.</summary>
+/// <param name="high">The high 64 bits of the identifier.</param>
+/// <param name="low">The low 64 bits of the identifier.</param>
 public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
   private const byte Hyphen = (byte)'-';
 
   private readonly ulong _high = high;
   private readonly ulong _low = low;
 
+  /// <summary>Gets whether version-4 and variant bits are valid.</summary>
   public bool IsValid
     => ((byte)(this._high >> 8) & 0xF0) is 0x40
     && ((byte)(this._low >> 56) & 0xC0) is 0x80;
 
+  /// <summary>Creates a new random version-4 slice identifier.</summary>
+  /// <returns>A new valid slice identifier.</returns>
   public static SliceId New () {
     Span<byte> bytes = stackalloc byte[16];
 
@@ -32,6 +38,8 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
     return FromBytes (bytes);
   }
 
+  /// <summary>Parses a lowercase hyphenated UUID.</summary>
+  /// <param name="text">The 36-byte lowercase UUID text to parse.</param>
   public static SliceId TryParse (ReadOnlySpan<byte> text) {
     if (text.Length is not 36) {
       return default;
@@ -94,6 +102,8 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
     };
   }
 
+  /// <summary>Extracts a slice identifier from a slice file path.</summary>
+  /// <param name="path">The slice file path to extract an id from.</param>
   public static SliceId TryFromPath (ReadOnlySpan<char> path) {
     if (path.IsEmpty) {
       return default;
@@ -150,6 +160,9 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
       => value is (>= '0' and <= '9') or (>= 'a' and <= 'f');
   }
 
+  /// <summary>Formats the identifier as a lowercase hyphenated UUID.</summary>
+  /// <param name="destination">The buffer of at least 36 characters.</param>
+  /// <returns>True when the identifier is written; otherwise, false.</returns>
   public bool TryFormat (Span<char> destination) {
     if (destination.Length < 36) {
       return false;
@@ -204,15 +217,21 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
     return new (high, low);
   }
 
+  /// <summary>Determines whether this identifier equals another.</summary>
+  /// <param name="other">The identifier to compare with.</param>
   public bool Equals (SliceId other)
     => this._high == other._high && this._low == other._low;
 
+  /// <summary>Determines whether this identifier equals a boxed one.</summary>
+  /// <param name="obj">The object to compare with.</param>
   public override bool Equals (object? obj)
     => obj is SliceId other && this.Equals (other);
 
+  /// <summary>Returns a hash code for the identifier.</summary>
   public override int GetHashCode ()
     => HashCode.Combine (this._high, this._low);
 
+  /// <summary>Returns the identifier as a hyphenated UUID string.</summary>
   public override string ToString () {
     Span<char> chars = stackalloc char[36];
     bool formatted = this.TryFormat (chars);

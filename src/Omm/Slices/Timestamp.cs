@@ -8,9 +8,12 @@ using System.Threading;
 
 namespace Omm.Slices;
 
+/// <summary>Converts between UTC times and the slice timestamp text.</summary>
 public static class Timestamp {
+  /// <summary>Gets the cached clock lifetime in milliseconds.</summary>
   public const uint TTL = 200;
 
+  /// <summary>Gets the formatted timestamp length in bytes.</summary>
   public const int Size = 20;
 
   private static long _ticks;
@@ -28,6 +31,8 @@ public static class Timestamp {
     + "80818283848586878889"u8
     + "90919293949596979899"u8;
 
+  /// <summary>Returns the current UTC time in whole seconds.</summary>
+  /// <returns>The current cached or freshly read UTC time.</returns>
   public static DateTime Now () {
     long tick = Environment.TickCount64;
     long stamp = Volatile.Read (ref _stamp);
@@ -45,6 +50,9 @@ public static class Timestamp {
     return new (ticks - (ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
   }
 
+  /// <summary>Writes the timestamp text starting at the given byte.</summary>
+  /// <param name="time">The time to format.</param>
+  /// <param name="start">The first destination byte.</param>
   public static void Format (DateTime time, scoped ref byte start) {
     ref byte lut = ref Unsafe.AsRef (in _two_digit.GetPinnableReference ());
 
@@ -85,6 +93,10 @@ public static class Timestamp {
     Unsafe.Add (ref start, 19) = (byte)'Z';
   }
 
+  /// <summary>Formats a UTC time into the destination buffer.</summary>
+  /// <param name="value">The UTC time to format.</param>
+  /// <param name="destination">The buffer of at least Size bytes.</param>
+  /// <returns>The number of bytes written.</returns>
   public static int TryFormatTo (DateTime value, Span<byte> destination) {
     if (value.Ticks is 0 || destination.Length < Size) {
       return 0;
@@ -94,6 +106,8 @@ public static class Timestamp {
     return Size;
   }
 
+  /// <summary>Parses a fixed-width UTC timestamp from UTF-8 bytes.</summary>
+  /// <param name="text">The UTF-8 timestamp text to parse.</param>
   public static DateTime TryParse (ReadOnlySpan<byte> text) {
     if (!IsValid (text)) {
       return default;

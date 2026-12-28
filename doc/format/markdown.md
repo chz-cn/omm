@@ -23,7 +23,7 @@ Do not add blank lines inside a list unless its structure requires them.
 
 ## Line length and code
 
-Wrap prose lines at 80 columns. The formatter does not enforce this limit, so
+Wrap prose lines at 79 columns. The formatter does not enforce this limit, so
 check it when editing prose-heavy files. Follow the relevant language guide
 for code inside fenced blocks.
 

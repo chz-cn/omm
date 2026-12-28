@@ -6,13 +6,19 @@ using System.Text;
 
 namespace Omm.Yaml;
 
+/// <summary>Describes a key parser's state after one input unit.</summary>
 public enum KeyFeedOutcome {
+  /// <summary>The key is incomplete and more input is needed.</summary>
   Continue = 0,
+  /// <summary>The key is complete and its value may follow.</summary>
   Complete = 1,
+  /// <summary>An empty line was found where a key was expected.</summary>
   BlankLine = 2,
+  /// <summary>The input is not a valid key.</summary>
   Malformed = 3,
 }
 
+/// <summary>Incrementally parses a YAML key up to its mapping colon.</summary>
 public ref struct KeyParser {
   private readonly Span<byte> _capture;
   private uint _length;
@@ -23,6 +29,8 @@ public ref struct KeyParser {
   private int _captured_length;
   private bool _capture_valid;
 
+  /// <summary>Initializes a key parser that captures key bytes.</summary>
+  /// <param name="capture">The buffer receiving captured key bytes.</param>
   public KeyParser (Span<byte> capture) {
     this._capture = capture;
     this._length = 0;
@@ -35,8 +43,10 @@ public ref struct KeyParser {
     this.Reset ();
   }
 
+  /// <summary>Gets the number of key units parsed so far.</summary>
   public readonly uint KeyLength => this._length;
 
+  /// <summary>Resets the parser for the next key.</summary>
   public void Reset () {
     this._length = 0;
     this._first = 0;
@@ -47,6 +57,9 @@ public ref struct KeyParser {
     this._capture_valid = true;
   }
 
+  /// <summary>Feeds one decoded character unit to the parser.</summary>
+  /// <param name="unit">The Unicode scalar value to parse.</param>
+  /// <returns>The parser state after consuming the unit.</returns>
   public KeyFeedOutcome Feed (int unit) {
     if (this._pending_colon) {
       if (unit is ' ' or '\n') {
@@ -94,6 +107,9 @@ public ref struct KeyParser {
     }
   }
 
+  /// <summary>Gets the key bytes captured so far.</summary>
+  /// <param name="key">The captured key bytes when available.</param>
+  /// <returns>True when a captured key is available.</returns>
   public readonly bool TryGetKey (out ReadOnlySpan<byte> key) {
     if (!this._capture_valid || this._length is 0) {
       key = default;

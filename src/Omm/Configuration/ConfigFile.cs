@@ -18,6 +18,7 @@ using LoadAppendResult = (
 
 namespace Omm.Configuration;
 
+/// <summary>Gets config paths and loads the default append style.</summary>
 public static class ConfigFile {
   private const string ConfigDirectory = ".config";
   private const string ProductDirectory = "omm";
@@ -27,6 +28,8 @@ public static class ConfigFile {
   private const int MaxAppendValueLength = 9;
   private const long MaxConfigFileLength = 2 * 1024 * 1024;
 
+  /// <summary>Loads the default append style from the config file.</summary>
+  /// <returns>The configured append style and load outcome.</returns>
   public static LoadAppendResult TryLoadDefaultAppend () {
     var (path, err) = TryGetConfigPath ();
 
@@ -105,6 +108,7 @@ public static class ConfigFile {
     };
   }
 
+  /// <summary>Returns the configuration path for the current user.</summary>
   public static string GetConfigPath () {
     string? configured = Environment.GetEnvironmentVariable ("OMM_CONFIG");
 

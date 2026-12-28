@@ -17,23 +17,37 @@ using Dict = System.Collections.Frozen.FrozenDictionary<string, string>;
 
 namespace Omm.Storage;
 
+/// <summary>Reports the outcome of generating a slice link.</summary>
 public enum GenerateLinkError {
+  /// <summary>The link was generated.</summary>
   None = 1,
+  /// <summary>The repository identifier is not valid.</summary>
   RepositoryIdInvalid = 2,
+  /// <summary>The slice identifier is not a valid version-4 UUID.</summary>
   InvalidUuid = 3,
 }
 
+/// <summary>Reports the outcome of reading a repository map.</summary>
 public enum ReadMapError {
+  /// <summary>The map was read.</summary>
   None = 1,
+  /// <summary>The repository root could not be found.</summary>
   RepositoryNotFound = 2,
+  /// <summary>The map file does not exist.</summary>
   MapNotFound = 3,
+  /// <summary>The map file is malformed.</summary>
   MapMalformed = 4,
+  /// <summary>A repository identifier is not valid.</summary>
   RepositoryIdInvalid = 5,
+  /// <summary>A repository identifier appears more than once.</summary>
   DuplicateRepositoryId = 6,
+  /// <summary>The requested repository identifier is not in the map.</summary>
   RepositoryIdNotFound = 7,
+  /// <summary>A file-system operation failed.</summary>
   IoFailure = 8,
 }
 
+/// <summary>Builds slice links and reads repository map files.</summary>
 public static class Link {
   private const string MapFileName = "omm.map";
   private const int MaxRepositoryIdLength = 50;
@@ -41,6 +55,10 @@ public static class Link {
 
   private static readonly UTF8Encoding _strict_utf8 = new (false, true);
 
+  /// <summary>Generates an Omm link for a slice in a repository.</summary>
+  /// <param name="repository_id">The repository identifier.</param>
+  /// <param name="id">The slice identifier.</param>
+  /// <returns>The generated link and outcome.</returns>
   public static (string Link, GenerateLinkError Error) Generate (
     string? repository_id,
     SliceId id
@@ -55,9 +73,16 @@ public static class Link {
     };
   }
 
+  /// <summary>Reads repository map entries from a root directory.</summary>
+  /// <param name="root">The repository root directory.</param>
+  /// <returns>The map entries and read outcome.</returns>
   public static (Dict Entries, ReadMapError Error) ReadMap (string root)
     => ReadMapFile (root);
 
+  /// <summary>Gets map information for one repository identifier.</summary>
+  /// <param name="root">The repository root directory.</param>
+  /// <param name="repository_id">The repository identifier to look up.</param>
+  /// <returns>The map information and lookup outcome.</returns>
   public static (string MapInfo, ReadMapError Error) GetMapInfo (
     string root,
     string? repository_id

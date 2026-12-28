@@ -8,12 +8,15 @@ using System.Text;
 
 namespace Omm.Paths;
 
+/// <summary>Provides path validation and normalization helpers.</summary>
 public static class PathRules {
   private static readonly char[] _invalid_path_chars
     = Path.GetInvalidPathChars ();
   private static readonly char[] _invalid_file_name_chars
     = Path.GetInvalidFileNameChars ();
 
+  /// <summary>Resolves a usable path to its absolute form.</summary>
+  /// <param name="path">The path to resolve.</param>
   public static string? TryGetFullPath (string path) {
     if (!IsUsablePath (path)) {
       return null;
@@ -43,6 +46,8 @@ public static class PathRules {
     };
   }
 
+  /// <summary>Determines whether a path is non-blank and valid.</summary>
+  /// <param name="path">The path to check.</param>
   public static bool IsUsablePath (string path)
     => !string.IsNullOrWhiteSpace (path)
       && !ContainsInvalidChar (path);

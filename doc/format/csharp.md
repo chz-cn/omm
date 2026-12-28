@@ -10,11 +10,11 @@ practices, see [type design](../practice/csharp/type-design.md),
 
 ## Line length and parentheses
 
-C# source lines must not exceed 80 columns. The formatter does not enforce
+C# source lines must not exceed 79 columns. The formatter does not enforce
 this limit.
 
 Put a space before method-call and method-declaration parentheses. Keep a
-parameter or argument list on one line when it fits within 80 columns. When
+parameter or argument list on one line when it fits within 79 columns. When
 it does not fit, expand it completely: every parameter or argument goes on
 its own line, never two on one line and never only part of the list. This
 applies to every list — method declarations, calls, constructor calls,
@@ -97,8 +97,8 @@ private static (
 ) {
 ```
 
-If a long return type pushes the declaration past 80 columns, shorten it
-with a `using` alias. If the method name pushes the line past 80 columns,
+If a long return type pushes the declaration past 79 columns, shorten it
+with a `using` alias. If the method name pushes the line past 79 columns,
 the name is too long; choose a shorter one.
 
 ## Trailing commas
@@ -200,7 +200,7 @@ expression, or a conditional return — use an expression body (`=> ...`).
 
 ## Complex conditions
 
-An `if` header and its condition must stay on one line, within 80 columns.
+An `if` header and its condition must stay on one line, within 79 columns.
 Never wrap an `if` condition across lines. When a condition does not fit on
 one line, assign it to a clearly named `bool` variable first, then test the
 variable: prefer `if (!all_done)` or `if (all_done)` over a long condition

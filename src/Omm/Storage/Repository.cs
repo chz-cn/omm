@@ -15,6 +15,7 @@ using Omm.Yaml;
 
 namespace Omm.Storage;
 
+/// <summary>Represents an opened Omm repository directory.</summary>
 public readonly struct Repository {
   private const string SourceDirectoryName = "src";
   private const string LockDirectoryName = "lock";
@@ -23,12 +24,16 @@ public readonly struct Repository {
   private const int HeaderBufferSize = 256;
   private const int IoBufferSize = 64 * 1024;
 
+  /// <summary>Gets the absolute path of the repository root.</summary>
   public string Root { get; }
 
   private Repository (string root) {
     this.Root = root;
   }
 
+  /// <summary>Opens or initializes the repository at the given path.</summary>
+  /// <param name="path">The repository directory path.</param>
+  /// <returns>The repository and open outcome.</returns>
   public static (Repository Repository, OpenRepositoryError Error) TryOpen (
     string path
   ) {
@@ -59,6 +64,9 @@ public readonly struct Repository {
     };
   }
 
+  /// <summary>Creates a new slice with the default style.</summary>
+  /// <param name="identity">The identity that owns the slice.</param>
+  /// <returns>The creation result.</returns>
   public CreateSliceResult CreateSlice (string identity) {
     var validation = this.ValidateNewSlice (identity);
 
@@ -72,6 +80,9 @@ public readonly struct Repository {
     return this.WriteNewSlice (meta, SliceStyle.Default);
   }
 
+  /// <summary>Creates a new slice using the configured append style.</summary>
+  /// <param name="identity">The identity that owns the slice.</param>
+  /// <returns>The creation result.</returns>
   public CreateSliceResult CreateSliceAppend (string identity) {
     var (append, config_error) = ConfigFile.TryLoadDefaultAppend ();
 
@@ -84,6 +95,10 @@ public readonly struct Repository {
     };
   }
 
+  /// <summary>Creates a new slice with an explicit append style.</summary>
+  /// <param name="identity">The identity that owns the slice.</param>
+  /// <param name="append">The append style for the slice.</param>
+  /// <returns>The creation result.</returns>
   public CreateSliceResult CreateSliceAppend (
     string identity,
     SliceAppend append
@@ -92,12 +107,23 @@ public readonly struct Repository {
     false => new (CreateSliceError.AppendInvalid),
   };
 
+  /// <summary>Reads the metadata of an active or archived slice.</summary>
+  /// <param name="id">The identifier of the slice to read.</param>
+  /// <returns>The slice metadata and read outcome.</returns>
   public ReadSliceResult ReadSliceMeta (SliceId id)
     => this.ReadMeta (id, large_file: false);
 
+  /// <summary>Reads slice metadata without the standard size limit.</summary>
+  /// <param name="id">The identifier of the slice to read.</param>
+  /// <returns>The slice metadata and read outcome.</returns>
   public ReadSliceResult ReadSliceMetaLarge (SliceId id)
     => this.ReadMeta (id, large_file: true);
 
+  /// <summary>Appends content to an append-mode slice.</summary>
+  /// <param name="id">The identifier of the slice to append to.</param>
+  /// <param name="identity">The identity that must match the slice.</param>
+  /// <param name="content">The content bytes to append.</param>
+  /// <returns>The append outcome.</returns>
   public AppendSliceError Append (
     SliceId id,
     string identity,
@@ -333,6 +359,9 @@ public readonly struct Repository {
     }
   }
 
+  /// <summary>Archives an active slice, recording the archive time.</summary>
+  /// <param name="id">The identifier of the slice to archive.</param>
+  /// <returns>The archive outcome.</returns>
   public ArchiveSliceError Archive (SliceId id) {
     if (!id.IsValid) {
       return ArchiveSliceError.InvalidUuid;
@@ -520,6 +549,7 @@ public readonly struct Repository {
     }
   }
 
+  /// <summary>Returns the repository root path.</summary>
   public override string ToString () => this.Root;
 
   private CreateSliceResult CreateAppendSlice (

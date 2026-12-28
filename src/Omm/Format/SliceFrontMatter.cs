@@ -12,17 +12,25 @@ using Omm.Yaml;
 
 namespace Omm.Format;
 
+/// <summary>Holds the parsed front matter fields of a slice.</summary>
 public readonly struct SliceFrontMatterFields () {
+  /// <summary>Gets the maximum identity length in bytes.</summary>
   public const int MaxIdentityLength = 64;
 
+  /// <summary>Gets or initializes the slice identity.</summary>
   public required string Identity { get; init; }
 
+  /// <summary>Gets or initializes the UTC creation time.</summary>
   public required DateTime Created { get; init; }
 
+  /// <summary>Gets or initializes the append style.</summary>
   public SliceAppend Append { get; init; }
 
+  /// <summary>Gets or initializes the UTC archiving time.</summary>
   public DateTime Archived { get; init; }
 
+  /// <summary>Validates the fields and classifies the slice style.</summary>
+  /// <returns>The slice style and outcome of validation.</returns>
   public (SliceStyle Style, ReadSliceError Error) Validate () {
     if (string.IsNullOrEmpty (this.Identity)) {
       return (default, ReadSliceError.FrontMatterMissing);
@@ -52,6 +60,8 @@ public readonly struct SliceFrontMatterFields () {
     };
   }
 
+  /// <summary>Determines whether a string is a valid slice identity.</summary>
+  /// <param name="identity">The identity text to validate.</param>
   public static bool IsValidIdentity (string identity) {
     bool invalid_identity = string.IsNullOrEmpty (identity)
       || identity.Length > MaxIdentityLength
@@ -71,6 +81,8 @@ public readonly struct SliceFrontMatterFields () {
     return true;
   }
 
+  /// <summary>Determines whether UTF-8 bytes form a valid identity.</summary>
+  /// <param name="identity">The identity bytes to validate.</param>
   public static bool IsValidIdentity (ReadOnlySpan<byte> identity) {
     if (identity.IsEmpty || identity.Length > MaxIdentityLength) {
       return false;
@@ -103,42 +115,62 @@ public readonly struct SliceFrontMatterFields () {
   }
 }
 
+/// <summary>Holds the source line range of each front matter field.</summary>
 public readonly struct SliceFrontMatterLines {
+  /// <summary>Gets or initializes the identity field line range.</summary>
   public required LineRange Identity { get; init; }
 
+  /// <summary>Gets or initializes the created field line range.</summary>
   public required LineRange Created { get; init; }
 
+  /// <summary>Gets or initializes the append field line range.</summary>
   public required LineRange Append { get; init; }
 
+  /// <summary>Gets or initializes the archived field line range.</summary>
   public required LineRange Archived { get; init; }
 }
 
+/// <summary>Describes parsed slice front matter layout and fields.</summary>
 public readonly struct SliceFrontMatterLayout {
   private const uint FrontMatterContentStart = 4;
 
+  /// <summary>Gets the maximum number of preserved content ranges.</summary>
   public const int PreservedRangeCapacity = 5;
 
+  /// <summary>Initializes a layout for parsed front matter.</summary>
+  /// <param name="body_start">The offset where the slice body starts.</param>
+  /// <param name="content_end">The offset where the front matter ends.</param>
   public SliceFrontMatterLayout (uint body_start, uint content_end) {
     this.BodyStart = body_start;
     this.ContentEnd = content_end;
     this.Error = ReadSliceError.None;
   }
 
+  /// <summary>Initializes a failed layout with the given error.</summary>
+  /// <param name="error">The error that describes the outcome.</param>
   [SetsRequiredMembers]
   public SliceFrontMatterLayout (ReadSliceError error) {
     this.Error = error;
   }
 
+  /// <summary>Gets the byte offset where the slice body starts.</summary>
   public readonly uint BodyStart;
 
+  /// <summary>Gets the byte offset where the content ends.</summary>
   public readonly uint ContentEnd;
 
+  /// <summary>Gets or initializes the parsed front matter fields.</summary>
   public required SliceFrontMatterFields Fields { get; init; }
 
+  /// <summary>Gets or initializes the field line ranges.</summary>
   public required SliceFrontMatterLines Lines { get; init; }
 
+  /// <summary>Gets the outcome of reading the front matter.</summary>
   public readonly ReadSliceError Error;
 
+  /// <summary>Collects front matter ranges outside standard fields.</summary>
+  /// <param name="destination">The buffer for the preserved ranges.</param>
+  /// <returns>The number of ranges written to the destination.</returns>
   public int CollectPreservedRanges (Span<LineRange> destination) {
     if (destination.Length < PreservedRangeCapacity) {
       return 0;
@@ -202,21 +234,29 @@ public readonly struct SliceFrontMatterLayout {
   }
 }
 
+/// <summary>Reads and parses slice front matter from open files.</summary>
 public static partial class SliceFrontMatter {
   private const int ReadBufferSize = 4096;
   private const long LargeFileLimit = 2 * 1024 * 1024;
 
+  /// <summary>Reads the front matter layout from an open slice file.</summary>
+  /// <param name="handle">The open handle of the slice file.</param>
   public static SliceFrontMatterLayout ReadFileLayout (SafeFileHandle handle) {
     Span<byte> buffer = stackalloc byte[ReadBufferSize];
 
     return ReadFileLayout (handle, buffer);
   }
 
+  /// <summary>Reads the layout using a caller-provided buffer.</summary>
+  /// <param name="handle">The open handle of the slice file.</param>
+  /// <param name="buffer">The scratch buffer used to read file bytes.</param>
   public static SliceFrontMatterLayout ReadFileLayout (
     SafeFileHandle handle,
     Span<byte> buffer
   ) => ReadFileLayoutCore (handle, buffer, false);
 
+  /// <summary>Reads a layout without the standard file size limit.</summary>
+  /// <param name="handle">The open handle of the slice file.</param>
   public static SliceFrontMatterLayout ReadLargeFileLayout (
     SafeFileHandle handle
   ) {
@@ -225,6 +265,9 @@ public static partial class SliceFrontMatter {
     return ReadLargeFileLayout (handle, buffer);
   }
 
+  /// <summary>Reads a large file layout using the given buffer.</summary>
+  /// <param name="handle">The open handle of the slice file.</param>
+  /// <param name="buffer">The scratch buffer used to read file bytes.</param>
   public static SliceFrontMatterLayout ReadLargeFileLayout (
     SafeFileHandle handle,
     Span<byte> buffer
@@ -236,7 +279,9 @@ public static partial class SliceFrontMatter {
     bool allow_large_file
   ) => RandomAccess.GetLength (handle) switch {
     0 => new SliceFrontMatterLayout (ReadSliceError.FrontMatterMissing),
-    > uint.MaxValue => new SliceFrontMatterLayout (ReadSliceError.FileTooLarge),
+    > uint.MaxValue => new SliceFrontMatterLayout (
+      ReadSliceError.FileTooLarge
+    ),
     > LargeFileLimit when !allow_large_file
       => new SliceFrontMatterLayout (ReadSliceError.FileTooLarge),
     _ => ReadFrontMatter (handle, buffer),
