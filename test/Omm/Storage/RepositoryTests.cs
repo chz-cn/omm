@@ -16,7 +16,13 @@ public sealed class RepositoryTests {
   private const string FixedUuid = "550e8400-e29b-41d4-a716-446655440000";
   private const string ValidCreated = "2026-12-07T05:43:14Z";
   private static readonly DateTime _valid_created_time = new (
-    2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
+    2026,
+    12,
+    7,
+    5,
+    43,
+    14,
+    DateTimeKind.Utc
   );
 
   private static SliceId _fixed_id {
@@ -31,21 +37,25 @@ public sealed class RepositoryTests {
   [Fact]
   public void PublicValueTypes_CanBeConstructedAndFormattedByCallers () {
     using var context = new SliceTestContext ();
-    SliceId id = SliceId.New ();
-    SliceMeta meta = new (
-      id, "alice", _valid_created_time, SliceAppend.None
-    );
-    SliceMeta same = new (
-      id, "alice", _valid_created_time, SliceAppend.None
-    );
+    var id = SliceId.New ();
+    SliceMeta meta = new (id, "alice", _valid_created_time, SliceAppend.None);
+    SliceMeta same = new (id, "alice", _valid_created_time, SliceAppend.None);
     SliceMeta case_variant = new (
-      id, "ALICE", _valid_created_time, SliceAppend.None
+      id,
+      "ALICE",
+      _valid_created_time,
+      SliceAppend.None
     );
     ArchivedSliceMeta archived = new (
-      id, "alice", _valid_created_time, _valid_created_time
+      id,
+      "alice",
+      _valid_created_time,
+      _valid_created_time
     );
     ArchivedSliceMeta archived_variant = new (
-      id, "ALICE", _valid_created_time,
+      id,
+      "ALICE",
+      _valid_created_time,
       _valid_created_time.AddSeconds (1)
     );
     CreateSliceResult result = new (meta, null);
@@ -61,7 +71,8 @@ public sealed class RepositoryTests {
     Assert.Equal (CreateSliceError.IoFailure, error_result.Error);
     Span<byte> append_text = stackalloc byte[SliceAppendText.MaxLength];
     int append_length = SliceAppendText.TryFormatTo (
-      SliceAppend.Timestamp, append_text
+      SliceAppend.Timestamp,
+      append_text
     );
 
     Assert.Equal ("timestamp"u8.Length, append_length);
@@ -69,22 +80,25 @@ public sealed class RepositoryTests {
       SliceAppend.Timestamp,
       SliceAppendText.TryParse (append_text[..append_length])
     );
-    var timestamp = Timestamp.TryParse (Encoding.UTF8.GetBytes (
-      FormatTimestamp (new DateTime (
-        2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
-      ))
-    ));
+    var timestamp_value = new DateTime (
+      2026,
+      12,
+      7,
+      5,
+      43,
+      14,
+      DateTimeKind.Utc
+    );
+    var timestamp = Timestamp.TryParse (
+      Encoding.UTF8.GetBytes (FormatTimestamp (timestamp_value))
+    );
 
     Assert.Equal (2026, timestamp.Year);
 
-    var (repository, open_error) = Repository.TryOpen (
-      context.RepositoryPath
-    );
+    var (repository, open_error) = Repository.TryOpen (context.RepositoryPath);
 
     Assert.Equal (OpenRepositoryError.None, open_error);
-    Assert.Equal (
-      Path.GetFullPath (context.RepositoryPath), repository.Root
-    );
+    Assert.Equal (Path.GetFullPath (context.RepositoryPath), repository.Root);
   }
 
   private static string FormatTimestamp (DateTime value) {
@@ -117,9 +131,7 @@ public sealed class RepositoryTests {
     );
 
     Assert.Equal (OpenRepositoryError.None, existing_error);
-    Assert.Equal (
-      Path.GetFullPath (context.RepositoryPath), existing.Root
-    );
+    Assert.Equal (Path.GetFullPath (context.RepositoryPath), existing.Root);
     Assert.Equal (
       OpenRepositoryError.InvalidPath,
       Repository.TryOpen ("  ").Error
@@ -130,19 +142,24 @@ public sealed class RepositoryTests {
   public void SliceMeta_DefaultGetHashCodeDoesNotThrow () {
     SliceMeta meta = default;
 
-    Assert.Equal (default (SliceMeta), meta);
+    Assert.Equal (default, meta);
     Assert.Equal (meta.GetHashCode (), default (SliceMeta).GetHashCode ());
   }
 
   [Fact]
   public void SliceMetaAndArchivedSliceMeta_KeepFieldsSeparate () {
-    SliceId id = SliceId.New ();
+    var id = SliceId.New ();
     SliceMeta exclusive = new (id, "alice", _valid_created_time, default);
     SliceMeta append_only = new (
-      id, "alice", _valid_created_time, SliceAppend.Divider
+      id,
+      "alice",
+      _valid_created_time,
+      SliceAppend.Divider
     );
     ArchivedSliceMeta archived_only = new (
-      id, "alice", _valid_created_time,
+      id,
+      "alice",
+      _valid_created_time,
       _valid_created_time.AddSeconds (1)
     );
 
@@ -151,9 +168,7 @@ public sealed class RepositoryTests {
     Assert.Equal (id, archived_only.Id);
     Assert.Equal ("alice", archived_only.Identity);
     Assert.Equal (_valid_created_time, archived_only.Created);
-    Assert.Equal (
-      _valid_created_time.AddSeconds (1), archived_only.Archived
-    );
+    Assert.Equal (_valid_created_time.AddSeconds (1), archived_only.Archived);
   }
 
   [Fact]
@@ -200,10 +215,7 @@ public sealed class RepositoryTests {
       text
     );
     Assert.False (text.EndsWith ('\n'));
-    Assert.Equal (
-      ReadSliceError.None,
-      repository.ReadSliceMeta (id).Error
-    );
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMeta (id).Error);
   }
 
   [Fact]
@@ -229,11 +241,13 @@ public sealed class RepositoryTests {
     context.AddIdentity ("alice");
     var repository = context.Open ();
 
-    foreach (var append in new[] {
+    SliceAppend[] appends = [
       SliceAppend.None,
       SliceAppend.Divider,
       SliceAppend.Timestamp,
-    }) {
+    ];
+
+    foreach (var append in appends) {
       var result = repository.CreateSliceAppend ("alice", append);
 
       Assert.Equal (CreateSliceError.None, result.Error);
@@ -266,7 +280,8 @@ public sealed class RepositoryTests {
     var repository = context.Open ();
 
     var invalid_append = repository.CreateSliceAppend (
-      "alice", (SliceAppend)99
+      "alice",
+      (SliceAppend)99
     );
 
     Assert.Equal (CreateSliceError.AppendInvalid, invalid_append.Error);
@@ -379,11 +394,13 @@ public sealed class RepositoryTests {
       ReadSliceError.InvalidUuid,
       repository.ReadSliceMeta (new SliceId (0, 0)).Error
     );
+    var newline_id = SliceId.TryParse (
+      Encoding.UTF8.GetBytes (FixedUuid + "\n")
+    );
+
     Assert.Equal (
       ReadSliceError.InvalidUuid,
-      repository.ReadSliceMeta (
-        SliceId.TryParse (Encoding.UTF8.GetBytes (FixedUuid + "\n"))
-      ).Error
+      repository.ReadSliceMeta (newline_id).Error
     );
     Assert.Equal (bytes, context.ReadSliceBytes (id));
   }
@@ -408,9 +425,7 @@ public sealed class RepositoryTests {
 
     Assert.Equal (
       ReadSliceError.InvalidUuid,
-      repository.ReadSliceMetaLarge (
-        SliceId.TryParse ("bad"u8)
-      ).Error
+      repository.ReadSliceMetaLarge (SliceId.TryParse ("bad"u8)).Error
     );
     Assert.Equal (
       ReadSliceError.SliceNotFound,
@@ -432,7 +447,9 @@ public sealed class RepositoryTests {
       + "unknown.two: value:with:colon\n"
       + "---";
     var id = context.SeedSlice (
-      repository, "alice", Encoding.UTF8.GetBytes (text)
+      repository,
+      "alice",
+      Encoding.UTF8.GetBytes (text)
     );
 
     var read = repository.ReadSliceMeta (id);
@@ -455,7 +472,7 @@ public sealed class RepositoryTests {
 
     buffer.Write (header, 0, header.Length);
     buffer.WriteByte ((byte)'\n');
-    buffer.Write (new byte[] { 0xFF, 0xFE, 0x00 }, 0, 3);
+    buffer.Write ([0xFF, 0xFE, 0x00], 0, 3);
 
     byte[] chunk = new byte[4096];
 
@@ -463,9 +480,7 @@ public sealed class RepositoryTests {
       buffer.Write (chunk, 0, chunk.Length);
     }
 
-    var id = context.SeedSlice (
-      repository, "alice", buffer.ToArray ()
-    );
+    var id = context.SeedSlice (repository, "alice", buffer.ToArray ());
 
     var read = repository.ReadSliceMeta (id);
 
@@ -481,7 +496,9 @@ public sealed class RepositoryTests {
     string text = "---\nidentity: alice\ncreated: " + ValidCreated
       + "\nunknown: " + new string ('x', 10000) + "\n---";
     var id = context.SeedSlice (
-      repository, "alice", Encoding.UTF8.GetBytes (text)
+      repository,
+      "alice",
+      Encoding.UTF8.GetBytes (text)
     );
 
     var read = repository.ReadSliceMeta (id);
@@ -500,18 +517,12 @@ public sealed class RepositoryTests {
     );
     var id = context.SeedSlice (repository, "alice", header);
 
-    Assert.Equal (
-      ReadSliceError.None,
-      repository.ReadSliceMeta (id).Error
-    );
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMeta (id).Error);
 
     byte[] with_lf = Concat (header, [0x0A, 0xFF, 0x00]);
     context.WriteSliceBytes (id, with_lf);
 
-    Assert.Equal (
-      ReadSliceError.None,
-      repository.ReadSliceMeta (id).Error
-    );
+    Assert.Equal (ReadSliceError.None, repository.ReadSliceMeta (id).Error);
   }
 
   [Fact]
@@ -639,14 +650,12 @@ public sealed class RepositoryTests {
     foreach (string text in unknown_duplicates) {
       context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (text));
 
-      Assert.Equal (
-        ReadSliceError.None, repository.ReadSliceMeta (id).Error
-      );
+      Assert.Equal (ReadSliceError.None, repository.ReadSliceMeta (id).Error);
     }
   }
 
   [Fact]
-  public void ReadSliceMeta_MatchesFieldNamesAndAppendValuesCaseSensitively () {
+  public void ReadSliceMeta_MatchesNamesAndAppendValuesCaseSensitively () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");
     var repository = context.Open ();
@@ -681,7 +690,7 @@ public sealed class RepositoryTests {
     var upper_keys = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.FrontMatterMissing, upper_keys.Error);
-    Assert.Equal (default (SliceMeta), upper_keys.Meta);
+    Assert.Equal (default, upper_keys.Meta);
 
     context.WriteSliceBytes (
       id,
@@ -694,7 +703,7 @@ public sealed class RepositoryTests {
     var upper_value = repository.ReadSliceMeta (id);
 
     Assert.Equal (ReadSliceError.AppendInvalid, upper_value.Error);
-    Assert.Equal (default (SliceMeta), upper_value.Meta);
+    Assert.Equal (default, upper_value.Meta);
   }
 
   [Fact]
@@ -772,15 +781,15 @@ public sealed class RepositoryTests {
       ("timestamp", SliceAppend.Timestamp),
     ];
 
-    foreach (var item in valid) {
+    foreach (var (value, append) in valid) {
       string text = "---\nidentity: alice\ncreated: " + ValidCreated
-        + "\nappend: " + item.Value + "\n---";
+        + "\nappend: " + value + "\n---";
       context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (text));
 
       var read = repository.ReadSliceMeta (id);
 
       Assert.Equal (ReadSliceError.None, read.Error);
-      Assert.Equal (item.Append, read.Meta.Append);
+      Assert.Equal (append, read.Meta.Append);
     }
 
     string[] invalid_append_values = [
@@ -813,9 +822,7 @@ public sealed class RepositoryTests {
     Assert.Equal (ReadSliceError.None, archived_result.Error);
     Assert.True (archived_result.IsArchived);
     Assert.Equal ("alice", archived_result.ArchivedMeta.Identity);
-    Assert.Equal (
-      _valid_created_time, archived_result.ArchivedMeta.Created
-    );
+    Assert.Equal (_valid_created_time, archived_result.ArchivedMeta.Created);
     Assert.Equal (
       new DateTime (2026, 12, 8, 5, 43, 14, DateTimeKind.Utc),
       archived_result.ArchivedMeta.Archived
@@ -834,12 +841,11 @@ public sealed class RepositoryTests {
 
     for (int index = 0; index < archived_invalid.Length; index += 1) {
       context.WriteSliceBytes (
-        id, Encoding.UTF8.GetBytes (archived_invalid[index])
+        id,
+        Encoding.UTF8.GetBytes (archived_invalid[index])
       );
 
-      Assert.Equal (
-        expected[index], repository.ReadSliceMeta (id).Error
-      );
+      Assert.Equal (expected[index], repository.ReadSliceMeta (id).Error);
     }
   }
 
@@ -852,10 +858,12 @@ public sealed class RepositoryTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
-    const string header = $"---\nidentity: alice\ncreated: {ValidCreated}\n---";
+    const string header = "---\nidentity: alice\ncreated: "
+      + ValidCreated + "\n---";
     context.WriteSliceBytes (id, Encoding.UTF8.GetBytes (header));
     Directory.Delete (
-      Path.Combine (context.RepositoryPath, "identities"), true
+      Path.Combine (context.RepositoryPath, "identities"),
+      true
     );
 
     Assert.Equal (
@@ -865,7 +873,8 @@ public sealed class RepositoryTests {
 
     context.AddIdentity ("alice");
     context.WriteSliceBytes (
-      id, Encoding.UTF8.GetBytes (
+      id,
+      Encoding.UTF8.GetBytes (
         "---\nidentity: bob\ncreated: " + ValidCreated + "\n---"
       )
     );
@@ -877,7 +886,8 @@ public sealed class RepositoryTests {
 
     context.AddIdentity ("bad..name");
     context.WriteSliceBytes (
-      id, Encoding.UTF8.GetBytes (
+      id,
+      Encoding.UTF8.GetBytes (
         "---\nidentity: bad..name\ncreated: " + ValidCreated + "\n---"
       )
     );
@@ -895,12 +905,11 @@ public sealed class RepositoryTests {
     var repository = context.Open ();
 
     File.WriteAllText (
-      Path.Combine (context.RepositoryPath, "omm.map"), "broken"
+      Path.Combine (context.RepositoryPath, "omm.map"),
+      "broken"
     );
     File.WriteAllText (
-      Path.Combine (
-        context.RepositoryPath, "identities", "alice", "card.md"
-      ),
+      Path.Combine (context.RepositoryPath, "identities", "alice", "card.md"),
       "not parsed"
     );
 
@@ -916,9 +925,7 @@ public sealed class RepositoryTests {
   [Fact]
   public void DefaultRepository_ReportsUninitializedPathErrors () {
     Repository repository = default;
-    SliceId parsed = SliceId.TryParse (
-      Encoding.UTF8.GetBytes (FixedUuid)
-    );
+    var parsed = SliceId.TryParse (Encoding.UTF8.GetBytes (FixedUuid));
 
     Assert.Null (repository.Root);
     Assert.Null (repository.ToString ());
@@ -965,9 +972,7 @@ public sealed class RepositoryTests {
 
     Assert.Equal (CreateSliceError.None, created.Error);
     var id = created.Meta.Id;
-    SliceId parsed = SliceId.TryParse (
-      Encoding.UTF8.GetBytes (id.ToString ())
-    );
+    var parsed = SliceId.TryParse (Encoding.UTF8.GetBytes (id.ToString ()));
 
     Directory.Delete (context.RepositoryPath, true);
 

@@ -12,10 +12,22 @@ namespace Test.Slices;
 
 public static class SliceMetaTests {
   private static readonly DateTime _valid_created = new (
-    2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
+    2026,
+    12,
+    7,
+    5,
+    43,
+    14,
+    DateTimeKind.Utc
   );
   private static readonly DateTime _valid_archived = new (
-    2026, 12, 8, 5, 43, 14, DateTimeKind.Utc
+    2026,
+    12,
+    8,
+    5,
+    43,
+    14,
+    DateTimeKind.Utc
   );
   private static readonly byte[] _expected_divider = Encoding.UTF8.GetBytes (
     "---\nidentity: alice\ncreated: 2026-12-07T05:43:14Z\n"
@@ -43,7 +55,10 @@ public static class SliceMetaTests {
   [Fact]
   public static void TryFormatTo_WritesStandardFieldsWithoutClosingFence () {
     SliceMeta meta = new (
-      SliceId.New (), "alice", _valid_created, SliceAppend.Divider
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      SliceAppend.Divider
     );
     Span<byte> buffer = stackalloc byte[256];
 
@@ -56,10 +71,16 @@ public static class SliceMetaTests {
   [Fact]
   public static void TryFormatTo_FormatsExclusiveAndOptionalAppendFields () {
     SliceMeta exclusive = new (
-      SliceId.New (), "alice", _valid_created, default
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      default
     );
     SliceMeta append = new (
-      SliceId.New (), "alice", _valid_created, SliceAppend.Timestamp
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      SliceAppend.Timestamp
     );
     ReadOnlySpan<byte> expected_exclusive = _expected_exclusive;
     ReadOnlySpan<byte> expected_append = _expected_timestamp;
@@ -79,7 +100,10 @@ public static class SliceMetaTests {
   [Fact]
   public static void TryFormatTo_WritesNoneAppendValue () {
     SliceMeta meta = new (
-      SliceId.New (), "alice", _valid_created, SliceAppend.None
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      SliceAppend.None
     );
     ReadOnlySpan<byte> expected = _expected_none;
     Span<byte> buffer = stackalloc byte[256];
@@ -93,7 +117,10 @@ public static class SliceMetaTests {
   [Fact]
   public static void ArchivedTryFormatTo_WritesArchivedFields () {
     ArchivedSliceMeta meta = new (
-      SliceId.New (), "alice", _valid_created, _valid_archived
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      _valid_archived
     );
     ReadOnlySpan<byte> expected = _expected_archived;
     Span<byte> buffer = stackalloc byte[256];
@@ -106,14 +133,18 @@ public static class SliceMetaTests {
 
   [Fact]
   public static void TryFormatTo_RejectsUndefinedTimestampsWithoutWriting () {
-    SliceMeta meta = new (
-      SliceId.New (), "alice", default, default
-    );
+    SliceMeta meta = new (SliceId.New (), "alice", default, default);
     ArchivedSliceMeta archived = new (
-      SliceId.New (), "alice", _valid_created, default
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      default
     );
     ArchivedSliceMeta missing_created = new (
-      SliceId.New (), "alice", default, _valid_archived
+      SliceId.New (),
+      "alice",
+      default,
+      _valid_archived
     );
     Span<byte> buffer = stackalloc byte[256];
 
@@ -131,7 +162,10 @@ public static class SliceMetaTests {
   public static void TryFormatTo_WritesNothingWhenDestinationIsTooSmall () {
     string long_identity = new ('a', 100);
     SliceMeta meta = new (
-      SliceId.New (), long_identity, _valid_created, default
+      SliceId.New (),
+      long_identity,
+      _valid_created,
+      default
     );
     Span<byte> buffer = stackalloc byte[256];
 
@@ -151,7 +185,10 @@ public static class SliceMetaTests {
   [Fact]
   public static void ArchivedTryFormatTo_WritesNothingWhenTooSmall () {
     ArchivedSliceMeta meta = new (
-      SliceId.New (), "alice", _valid_created, _valid_archived
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      _valid_archived
     );
     Span<byte> buffer = stackalloc byte[32];
 
@@ -164,7 +201,10 @@ public static class SliceMetaTests {
   [Fact]
   public static void TryFormatTo_RejectsUnknownAppendModeWithoutWriting () {
     SliceMeta meta = new (
-      SliceId.New (), "alice", _valid_created, (SliceAppend)99
+      SliceId.New (),
+      "alice",
+      _valid_created,
+      (SliceAppend)99
     );
     Span<byte> buffer = stackalloc byte[256];
 
@@ -176,18 +216,27 @@ public static class SliceMetaTests {
 
   [Fact]
   public static void MetaTypes_EqualityUsesIdentityAndTimestampExactly () {
-    SliceId id = SliceId.New ();
+    var id = SliceId.New ();
     SliceMeta meta = new (id, "alice", _valid_created, SliceAppend.Divider);
     SliceMeta same = new (id, "alice", _valid_created, SliceAppend.Divider);
     SliceMeta other = new (id, "ALICE", _valid_created, SliceAppend.Divider);
     ArchivedSliceMeta archived = new (
-      id, "alice", _valid_created, _valid_archived
+      id,
+      "alice",
+      _valid_created,
+      _valid_archived
     );
     ArchivedSliceMeta same_archived = new (
-      id, "alice", _valid_created, _valid_archived
+      id,
+      "alice",
+      _valid_created,
+      _valid_archived
     );
     ArchivedSliceMeta later_archived = new (
-      id, "alice", _valid_created, _valid_archived.AddSeconds (1)
+      id,
+      "alice",
+      _valid_created,
+      _valid_archived.AddSeconds (1)
     );
 
     Assert.Equal (meta, same);

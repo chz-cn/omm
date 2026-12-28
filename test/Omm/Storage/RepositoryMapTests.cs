@@ -161,7 +161,7 @@ public static class RepositoryMapTests {
     var (entries, error) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, error);
-    Assert.Single (entries);
+    _ = Assert.Single (entries);
     Assert.Equal ("D:/path", entries["p"]);
   }
 
@@ -233,16 +233,8 @@ public static class RepositoryMapTests {
       var (link, err) = Link.Generate (id, FixedId);
       Assert.Equal (GenerateLinkError.None, err);
       Assert.Equal ($"omm://{id}/s/{FixedUuid}", link);
-      Assert.DoesNotContain (
-        "\n",
-        link,
-        StringComparison.Ordinal
-      );
-      Assert.DoesNotContain (
-        "\r",
-        link,
-        StringComparison.Ordinal
-      );
+      Assert.DoesNotContain ("\n", link, StringComparison.Ordinal);
+      Assert.DoesNotContain ("\r", link, StringComparison.Ordinal);
     }
   }
 
@@ -270,10 +262,7 @@ public static class RepositoryMapTests {
 
   [Fact]
   public static void GenerateLink_RejectsInvalidSliceId () {
-    var (link, err) = Link.Generate (
-      "project",
-      new SliceId (0, 0)
-    );
+    var (link, err) = Link.Generate ("project", new SliceId (0, 0));
     Assert.Equal (GenerateLinkError.InvalidUuid, err);
     Assert.Null (link);
   }

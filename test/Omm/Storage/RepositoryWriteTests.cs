@@ -15,7 +15,13 @@ public sealed class RepositoryWriteTests {
   private const string FixedUuid = "550e8400-e29b-41d4-a716-446655440000";
   private const string ValidCreated = "2026-12-07T05:43:14Z";
   private static readonly DateTime _valid_created_time = new (
-    2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
+    2026,
+    12,
+    7,
+    5,
+    43,
+    14,
+    DateTimeKind.Utc
   );
 
   [Fact]
@@ -26,11 +32,13 @@ public sealed class RepositoryWriteTests {
     byte[] content = [0xFF, (byte)' ', (byte)'A', (byte)'\n', (byte)' '];
     byte[] second_content = [0x00, (byte)' ', 0xFE, (byte)'B'];
 
-    foreach (var append in new[] {
+    SliceAppend[] appends = [
       SliceAppend.None,
       SliceAppend.Divider,
       SliceAppend.Timestamp,
-    }) {
+    ];
+
+    foreach (var append in appends) {
       var created = repository.CreateSliceAppend ("alice", append);
 
       Assert.Equal (CreateSliceError.None, created.Error);
@@ -50,9 +58,7 @@ public sealed class RepositoryWriteTests {
         repository.Append (created.Meta.Id, "alice", second_content)
       );
       byte[] second_bytes = context.ReadSliceBytes (created.Meta.Id);
-      AssertAppendBytes (
-        first_bytes, second_content, append, second_bytes
-      );
+      AssertAppendBytes (first_bytes, second_content, append, second_bytes);
       AssertNoTempFiles (context);
     }
   }
@@ -73,9 +79,7 @@ public sealed class RepositoryWriteTests {
       AppendSliceError.NotAppendMode,
       repository.Append (exclusive_id, "alice", [0x41])
     );
-    Assert.Equal (
-      before_exclusive, context.ReadSliceBytes (exclusive_id)
-    );
+    Assert.Equal (before_exclusive, context.ReadSliceBytes (exclusive_id));
 
     var appended = repository.CreateSliceAppend ("alice", SliceAppend.None);
 
@@ -98,9 +102,7 @@ public sealed class RepositoryWriteTests {
       AppendSliceError.IdentityMismatch,
       repository.Append (appended.Meta.Id, "bob", [0x41])
     );
-    Assert.Equal (
-      appended_bytes, context.ReadSliceBytes (appended.Meta.Id)
-    );
+    Assert.Equal (appended_bytes, context.ReadSliceBytes (appended.Meta.Id));
 
     Assert.Equal (
       ArchiveSliceError.None,
@@ -112,9 +114,7 @@ public sealed class RepositoryWriteTests {
       AppendSliceError.SliceArchived,
       repository.Append (appended.Meta.Id, "alice", [0x41])
     );
-    Assert.Equal (
-      archived_bytes, context.ReadSliceBytes (appended.Meta.Id)
-    );
+    Assert.Equal (archived_bytes, context.ReadSliceBytes (appended.Meta.Id));
     AssertNoTempFiles (context);
   }
 
@@ -147,7 +147,8 @@ public sealed class RepositoryWriteTests {
     const string bad_header = "---\r\nidentity: alice\r\ncreated: "
       + ValidCreated + "\r\nappend: None\r\n---";
     context.WriteSliceBytes (
-      created.Meta.Id, Encoding.UTF8.GetBytes (bad_header)
+      created.Meta.Id,
+      Encoding.UTF8.GetBytes (bad_header)
     );
     byte[] malformed = context.ReadSliceBytes (created.Meta.Id);
 
@@ -160,7 +161,8 @@ public sealed class RepositoryWriteTests {
     const string invalid_append = "---\nidentity: alice\ncreated: "
       + ValidCreated + "\nappend: shared\n---";
     context.WriteSliceBytes (
-      created.Meta.Id, Encoding.UTF8.GetBytes (invalid_append)
+      created.Meta.Id,
+      Encoding.UTF8.GetBytes (invalid_append)
     );
     byte[] invalid_append_bytes = context.ReadSliceBytes (created.Meta.Id);
 
@@ -169,7 +171,8 @@ public sealed class RepositoryWriteTests {
       repository.Append (created.Meta.Id, "alice", [0x41])
     );
     Assert.Equal (
-      invalid_append_bytes, context.ReadSliceBytes (created.Meta.Id)
+      invalid_append_bytes,
+      context.ReadSliceBytes (created.Meta.Id)
     );
   }
 
@@ -238,17 +241,15 @@ public sealed class RepositoryWriteTests {
       ),
     ];
 
-    foreach (var item in cases) {
-      byte[] bytes = Encoding.UTF8.GetBytes (item.Text);
+    foreach (var (text, append_error, archive_error) in cases) {
+      byte[] bytes = Encoding.UTF8.GetBytes (text);
 
       context.WriteSliceBytes (id, bytes);
 
-      Assert.Equal (
-        item.AppendError, repository.Append (id, "alice", [0x41])
-      );
+      Assert.Equal (append_error, repository.Append (id, "alice", [0x41]));
       Assert.Equal (bytes, context.ReadSliceBytes (id));
 
-      Assert.Equal (item.ArchiveError, repository.Archive (id));
+      Assert.Equal (archive_error, repository.Archive (id));
       Assert.Equal (bytes, context.ReadSliceBytes (id));
     }
   }
@@ -265,7 +266,8 @@ public sealed class RepositoryWriteTests {
     byte[] before = context.ReadSliceBytes (id);
 
     Directory.Delete (
-      Path.Combine (context.RepositoryPath, "identities"), true
+      Path.Combine (context.RepositoryPath, "identities"),
+      true
     );
 
     Assert.Equal (
@@ -304,24 +306,18 @@ public sealed class RepositoryWriteTests {
       Concat (Encoding.UTF8.GetBytes (header), body)
     );
 
-    Assert.Equal (
-      ArchiveSliceError.None, repository.Archive (id)
-    );
+    Assert.Equal (ArchiveSliceError.None, repository.Archive (id));
 
     byte[] archived = context.ReadSliceBytes (id);
     int header_end = FindHeaderEnd (archived);
-    string archived_header = Encoding.UTF8.GetString (
-      archived, 0, header_end
-    );
+    string archived_header = Encoding.UTF8.GetString (archived, 0, header_end);
     string[] lines = archived_header.Split ('\n');
 
     Assert.Equal (8, lines.Length);
     Assert.Equal ("---", lines[0]);
     Assert.Equal ("identity: alice", lines[1]);
     Assert.Equal ("created: " + ValidCreated, lines[2]);
-    Assert.StartsWith (
-      "archived: ", lines[3], StringComparison.Ordinal
-    );
+    Assert.StartsWith ("archived: ", lines[3], StringComparison.Ordinal);
     Assert.Matches (
       "^archived: [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
       lines[3]
@@ -372,24 +368,21 @@ public sealed class RepositoryWriteTests {
       Encoding.UTF8.GetBytes ("exclusive raw\n")
     );
     context.WriteSliceBytes (
-      id, Concat (Encoding.UTF8.GetBytes (header), body)
+      id,
+      Concat (Encoding.UTF8.GetBytes (header), body)
     );
 
-    Assert.Equal (
-      ArchiveSliceError.None, repository.Archive (id)
-    );
+    Assert.Equal (ArchiveSliceError.None, repository.Archive (id));
 
     byte[] archived = context.ReadSliceBytes (id);
     int header_end = FindHeaderEnd (archived);
-    string archived_header = Encoding.UTF8.GetString (
-      archived, 0, header_end
-    );
+    string archived_header = Encoding.UTF8.GetString (archived, 0, header_end);
 
-    Assert.Contains (
-      "archived: ", archived_header, StringComparison.Ordinal
-    );
+    Assert.Contains ("archived: ", archived_header, StringComparison.Ordinal);
     Assert.DoesNotContain (
-      "append:", archived_header, StringComparison.Ordinal
+      "append:",
+      archived_header,
+      StringComparison.Ordinal
     );
     Assert.Equal (body, archived[header_end..]);
   }
@@ -409,10 +402,7 @@ public sealed class RepositoryWriteTests {
     );
     context.WriteSliceBytes (id, malformed);
 
-    Assert.Equal (
-      ArchiveSliceError.AppendInvalid,
-      repository.Archive (id)
-    );
+    Assert.Equal (ArchiveSliceError.AppendInvalid, repository.Archive (id));
     Assert.Equal (malformed, context.ReadSliceBytes (id));
 
     Assert.Equal (
@@ -460,9 +450,14 @@ public sealed class RepositoryWriteTests {
     byte[] before_lock = context.ReadSliceBytes (id);
     string lock_path = context.GetLockPath (id);
 
-    using (var held = File.OpenHandle (
-      lock_path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None
-    )) {
+    using (
+      var held = File.OpenHandle (
+        lock_path,
+        FileMode.OpenOrCreate,
+        FileAccess.ReadWrite,
+        FileShare.None
+      )
+    ) {
       Assert.Equal (
         AppendSliceError.LockTimeout,
         repository.Append (id, "alice", [0x42])
@@ -470,10 +465,7 @@ public sealed class RepositoryWriteTests {
       Assert.Equal (before_lock, context.ReadSliceBytes (id));
       Assert.True (File.Exists (lock_path));
 
-      Assert.Equal (
-        ArchiveSliceError.LockTimeout,
-        repository.Archive (id)
-      );
+      Assert.Equal (ArchiveSliceError.LockTimeout, repository.Archive (id));
       Assert.Equal (before_lock, context.ReadSliceBytes (id));
       Assert.True (File.Exists (lock_path));
     }
@@ -487,21 +479,20 @@ public sealed class RepositoryWriteTests {
 
     byte[] before_archive = context.ReadSliceBytes (id);
 
-    using (var held = File.OpenHandle (
-      lock_path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None
-    )) {
-      Assert.Equal (
-        ArchiveSliceError.LockTimeout,
-        repository.Archive (id)
-      );
+    using (
+      var held = File.OpenHandle (
+        lock_path,
+        FileMode.OpenOrCreate,
+        FileAccess.ReadWrite,
+        FileShare.None
+      )
+    ) {
+      Assert.Equal (ArchiveSliceError.LockTimeout, repository.Archive (id));
       Assert.True (File.Exists (lock_path));
       Assert.Equal (before_archive, context.ReadSliceBytes (id));
     }
 
-    Assert.Equal (
-      ArchiveSliceError.None,
-      repository.Archive (id)
-    );
+    Assert.Equal (ArchiveSliceError.None, repository.Archive (id));
     Assert.True (File.Exists (lock_path));
     AssertNoTempFiles (context);
   }
@@ -520,9 +511,14 @@ public sealed class RepositoryWriteTests {
       + "\nappend: None\n---\n";
     byte[] header_bytes = Encoding.UTF8.GetBytes (header);
 
-    using (FileStream stream = new (
-      path, FileMode.Create, FileAccess.Write, FileShare.None
-    )) {
+    using (
+      FileStream stream = new (
+        path,
+        FileMode.Create,
+        FileAccess.Write,
+        FileShare.None
+      )
+    ) {
       stream.Write (header_bytes, 0, header_bytes.Length);
       stream.SetLength ((2L * 1024 * 1024) + 1);
     }
@@ -568,9 +564,14 @@ public sealed class RepositoryWriteTests {
     byte[] header_bytes = Encoding.UTF8.GetBytes (header);
     const long limit = 2L * 1024 * 1024;
 
-    using (FileStream stream = new (
-      path, FileMode.Create, FileAccess.Write, FileShare.None
-    )) {
+    using (
+      FileStream stream = new (
+        path,
+        FileMode.Create,
+        FileAccess.Write,
+        FileShare.None
+      )
+    ) {
       stream.Write (header_bytes, 0, header_bytes.Length);
       stream.SetLength (limit);
     }
@@ -579,17 +580,17 @@ public sealed class RepositoryWriteTests {
 
     Assert.Equal (limit, new FileInfo (path).Length);
     Assert.Equal (
-      AppendSliceError.None, repository.Append (id, "alice", content)
+      AppendSliceError.None,
+      repository.Append (id, "alice", content)
     );
     Assert.Equal (
       limit + "\n\n".Length + content.Length,
       new FileInfo (path).Length
     );
+    Assert.Equal (ArchiveSliceError.FileTooLarge, repository.Archive (id));
     Assert.Equal (
-      ArchiveSliceError.FileTooLarge, repository.Archive (id)
-    );
-    Assert.Equal (
-      ReadSliceError.FileTooLarge, repository.ReadSliceMeta (id).Error
+      ReadSliceError.FileTooLarge,
+      repository.ReadSliceMeta (id).Error
     );
 
     var large = repository.ReadSliceMetaLarge (id);
@@ -621,26 +622,22 @@ public sealed class RepositoryWriteTests {
       Encoding.UTF8.GetBytes ("body\n")
     );
     var id = context.SeedSlice (
-      repository, "alice", Concat (Encoding.UTF8.GetBytes (header), body)
+      repository,
+      "alice",
+      Concat (Encoding.UTF8.GetBytes (header), body)
     );
 
-    Assert.Equal (
-      ArchiveSliceError.None, repository.Archive (id)
-    );
+    Assert.Equal (ArchiveSliceError.None, repository.Archive (id));
 
     byte[] archived = context.ReadSliceBytes (id);
     int header_end = FindHeaderEnd (archived);
-    string archived_header = Encoding.UTF8.GetString (
-      archived, 0, header_end
-    );
+    string archived_header = Encoding.UTF8.GetString (archived, 0, header_end);
     string[] lines = archived_header.Split ('\n');
 
     Assert.Equal ("---", lines[0]);
     Assert.Equal ("identity: alice", lines[1]);
     Assert.Equal ("created: " + ValidCreated, lines[2]);
-    Assert.StartsWith (
-      "archived: ", lines[3], StringComparison.Ordinal
-    );
+    Assert.StartsWith ("archived: ", lines[3], StringComparison.Ordinal);
     Assert.Matches (
       "^archived: [0-9]{4}-[0-9]{2}-[0-9]{2}T"
         + "[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
@@ -648,7 +645,9 @@ public sealed class RepositoryWriteTests {
     );
     Assert.Equal ("---", lines[^1]);
     Assert.DoesNotContain (
-      "append:", archived_header, StringComparison.Ordinal
+      "append:",
+      archived_header,
+      StringComparison.Ordinal
     );
 
     string standard_prefix = "---\n"
@@ -662,7 +661,8 @@ public sealed class RepositoryWriteTests {
     int closing_start = header_end - 3;
 
     Assert.Equal (
-      expected_preserved, archived[standard_length..closing_start]
+      expected_preserved,
+      archived[standard_length..closing_start]
     );
     Assert.Equal (
       Concat (Encoding.UTF8.GetBytes ("---"), body),
@@ -689,9 +689,7 @@ public sealed class RepositoryWriteTests {
 
     Assert.True (actual.Length >= content_end);
     Assert.Equal (previous, actual[..previous.Length]);
-    Assert.Equal (
-      prefix, actual[previous.Length..prefix_end]
-    );
+    Assert.Equal (prefix, actual[previous.Length..prefix_end]);
     Assert.Equal (content, actual[prefix_end..content_end]);
 
     string suffix = Encoding.UTF8.GetString (actual[content_end..]);

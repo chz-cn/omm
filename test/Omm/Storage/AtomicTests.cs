@@ -18,7 +18,11 @@ public sealed class AtomicTests {
     string file_path = Path.Combine (context.Path, "data.bin");
     File.WriteAllBytes (file_path, [0x41, 0x42]);
 
-    var (handle, error) = new Atomic (file_path).TryOpen ();
+    var (atomic, create_error) = Atomic.TryCreate (file_path);
+
+    Assert.Equal (AtomicCreateError.None, create_error);
+
+    var (handle, error) = atomic.TryOpen ();
 
     Assert.Equal (AtomicOpenError.None, error);
     Assert.NotNull (handle);
@@ -30,24 +34,32 @@ public sealed class AtomicTests {
       Assert.Equal ([0x41, 0x42], buffer.ToArray ());
     }
 
-    var (missing_handle, missing_error) = new Atomic (
+    var (missing_atomic, missing_create_error) = Atomic.TryCreate (
       Path.Combine (context.Path, "missing.bin")
-    ).TryOpen ();
+    );
+
+    Assert.Equal (AtomicCreateError.None, missing_create_error);
+
+    var (missing_handle, missing_error) = missing_atomic.TryOpen ();
 
     Assert.Equal (AtomicOpenError.NotFound, missing_error);
     Assert.Null (missing_handle);
 
-    var (dir_handle, dir_error) = new Atomic (
+    var (dir_atomic, dir_create_error) = Atomic.TryCreate (
       Path.Combine (context.Path, "missing-dir", "file.bin")
-    ).TryOpen ();
+    );
+
+    Assert.Equal (AtomicCreateError.None, dir_create_error);
+
+    var (dir_handle, dir_error) = dir_atomic.TryOpen ();
 
     Assert.Equal (AtomicOpenError.NotFound, dir_error);
     Assert.Null (dir_handle);
 
-    var (invalid_handle, invalid_error) = new Atomic ("").TryOpen ();
+    var (invalid_atomic, invalid_error) = Atomic.TryCreate ("");
 
-    Assert.Equal (AtomicOpenError.IoFailure, invalid_error);
-    Assert.Null (invalid_handle);
+    Assert.Equal (AtomicCreateError.InvalidPath, invalid_error);
+    Assert.Equal (default, invalid_atomic);
   }
 
   [Fact]
@@ -88,7 +100,7 @@ public sealed class AtomicTests {
 
     var (invalid_handle, invalid_error) = Atomic.TryLock ("");
 
-    Assert.Equal (LockError.IoFailure, invalid_error);
+    Assert.Equal (LockError.InvalidPath, invalid_error);
     Assert.Null (invalid_handle);
   }
 
@@ -155,7 +167,7 @@ public sealed class AtomicTests {
 
     var (invalid, invalid_error) = Atomic.CreateTemp ("");
 
-    Assert.Equal (TempError.IoFailure, invalid_error);
+    Assert.Equal (TempError.InvalidPath, invalid_error);
     Assert.Null (invalid);
   }
 
@@ -169,10 +181,12 @@ public sealed class AtomicTests {
 
     File.WriteAllBytes (temp_path, [0x01]);
 
-    var atomic = new Atomic (target_path);
+    var (atomic, create_error) = Atomic.TryCreate (target_path);
 
+    Assert.Equal (AtomicCreateError.None, create_error);
     Assert.Equal (
-      CommitError.None, atomic.Commit (temp_path, overwrite: false)
+      CommitError.None,
+      atomic.Commit (temp_path, overwrite: false)
     );
     Assert.False (File.Exists (temp_path));
     Assert.Equal ([0x01], File.ReadAllBytes (target_path));
@@ -186,41 +200,37 @@ public sealed class AtomicTests {
     Assert.True (File.Exists (temp_path));
     Assert.Equal ([0x01], File.ReadAllBytes (target_path));
 
-    Assert.Equal (CommitError.None, atomic.Commit (temp_path, overwrite: true));
+    Assert.Equal (
+      CommitError.None,
+      atomic.Commit (temp_path, overwrite: true)
+    );
     Assert.False (File.Exists (temp_path));
     Assert.Equal ([0x02], File.ReadAllBytes (target_path));
 
     Assert.Equal (
+      CommitError.InvalidPath,
+      atomic.Commit ("", overwrite: true)
+    );
+    Assert.Equal (
       CommitError.IoFailure,
       atomic.Commit (
-        Path.Combine (directory, "missing-temp"), overwrite: true
+        Path.Combine (directory, "missing-temp"),
+        overwrite: true
       )
     );
 
     File.WriteAllBytes (temp_path, [0x03]);
 
-    var missing_directory = new Atomic (
+    var (missing_directory, missing_create_error) = Atomic.TryCreate (
       Path.Combine (directory, "missing", "target.md")
     );
 
+    Assert.Equal (AtomicCreateError.None, missing_create_error);
     Assert.Equal (
       CommitError.IoFailure,
       missing_directory.Commit (temp_path, overwrite: true)
     );
     Assert.True (File.Exists (temp_path));
-  }
-
-  [Fact]
-  public void DeleteTemp_DeletesFileAndIgnoresMissingPath () {
-    using var context = new SliceTestContext ();
-    string temp_path = Path.Combine (context.Path, "temp-id");
-
-    File.WriteAllBytes (temp_path, [0x01]);
-    Atomic.DeleteTemp (temp_path);
-
-    Assert.False (File.Exists (temp_path));
-
-    Atomic.DeleteTemp (temp_path);
   }
 
   [Fact]
@@ -238,7 +248,6 @@ public sealed class AtomicTests {
     Assert.True (Atomic.TryWrite (handle, "abc"u8, ref position));
     Assert.Equal (3u, position);
     Assert.Equal (3u, Atomic.TryGetLength (handle));
-    Assert.True (Atomic.TryFlush (handle));
 
     position = uint.MaxValue;
 
@@ -269,7 +278,10 @@ public sealed class AtomicTests {
     File.WriteAllBytes (source_path, "abcdef"u8.ToArray ());
 
     using var source = File.OpenHandle (
-      source_path, FileMode.Open, FileAccess.Read, FileShare.Read
+      source_path,
+      FileMode.Open,
+      FileAccess.Read,
+      FileShare.Read
     );
     using var dest = File.OpenHandle (
       dest_path,
@@ -277,18 +289,27 @@ public sealed class AtomicTests {
       FileAccess.ReadWrite,
       FileShare.None
     );
+    Span<byte> buffer = stackalloc byte[2];
     uint position = 1;
 
-    Assert.True (Atomic.TryCopyRange (source, 2, 3, dest, ref position));
+    Assert.True (
+      Atomic.TryCopyRange (source, 2, 3, dest, buffer, ref position)
+    );
     Assert.Equal (4u, position);
-    Assert.True (Atomic.TryCopyRange (source, 0, 0, dest, ref position));
+    Assert.True (
+      Atomic.TryCopyRange (source, 0, 0, dest, buffer, ref position)
+    );
     Assert.Equal (4u, position);
-    Assert.False (Atomic.TryCopyRange (source, 4, 3, dest, ref position));
+    Assert.False (
+      Atomic.TryCopyRange (source, 4, 3, dest, buffer, ref position)
+    );
     Assert.Equal (6u, position);
 
     position = uint.MaxValue;
 
-    Assert.False (Atomic.TryCopyRange (source, 0, 1, dest, ref position));
+    Assert.False (
+      Atomic.TryCopyRange (source, 0, 1, dest, buffer, ref position)
+    );
     Assert.Equal (uint.MaxValue, position);
 
     Span<byte> actual = stackalloc byte[6];

@@ -47,32 +47,32 @@ public sealed class SliceTestContext : IDisposable {
   }
 
   public void AddIdentity (string name) => _ = Directory.CreateDirectory (
-    System.IO.Path.Combine (
-      this.RepositoryPath, "identities", name
-    )
+    System.IO.Path.Combine (this.RepositoryPath, "identities", name)
   );
 
   public string GetSlicePath (SliceId id) {
     string text = id.ToString ();
 
     return System.IO.Path.Combine (
-      System.IO.Path.Combine (
-        this.RepositoryPath, "src", text[..2]
-      ),
+      System.IO.Path.Combine (this.RepositoryPath, "src", text[..2]),
       text[2..] + ".md"
     );
   }
 
   public string GetLockPath (SliceId id) => System.IO.Path.Combine (
-    this.RepositoryPath, "lock", id.ToString ()
+    this.RepositoryPath,
+    "lock",
+    id.ToString ()
   );
 
   public string GetLockDirectory () => System.IO.Path.Combine (
-    this.RepositoryPath, "lock"
+    this.RepositoryPath,
+    "lock"
   );
 
   public string GetTempDirectory () => System.IO.Path.Combine (
-    this.RepositoryPath, "tmp"
+    this.RepositoryPath,
+    "tmp"
   );
 
   public SliceId SeedSlice (
@@ -82,8 +82,9 @@ public sealed class SliceTestContext : IDisposable {
     SliceAppend append = default
   ) {
     var result = append switch {
-      SliceAppend.None or SliceAppend.Divider or SliceAppend.Timestamp
-        => repository.CreateSliceAppend (identity, append),
+      SliceAppend.None => repository.CreateSliceAppend (identity, append),
+      SliceAppend.Divider => repository.CreateSliceAppend (identity, append),
+      SliceAppend.Timestamp => repository.CreateSliceAppend (identity, append),
       _ => repository.CreateSlice (identity),
     };
 
@@ -100,13 +101,12 @@ public sealed class SliceTestContext : IDisposable {
 
   public int CountSliceFiles () {
     string source = System.IO.Path.Combine (this.RepositoryPath, "src");
-
-    return Directory.Exists (source) switch {
-      true => Directory.GetFiles (
-        source, "*", SearchOption.AllDirectories
-      ).Length,
-      false => 0,
+    string[] files = Directory.Exists (source) switch {
+      true => Directory.GetFiles (source, "*", SearchOption.AllDirectories),
+      false => [],
     };
+
+    return files.Length;
   }
 
   public string GetSliceDirectory (SliceId id)
@@ -115,10 +115,10 @@ public sealed class SliceTestContext : IDisposable {
 
   public void WriteSliceBytes (SliceId id, byte[] bytes) {
     string path = this.GetSlicePath (id);
-    _ = Directory.CreateDirectory (
-      System.IO.Path.GetDirectoryName (path)
-        ?? throw new InvalidOperationException ("Slice path has no directory.")
-    );
+    string directory = System.IO.Path.GetDirectoryName (path)
+      ?? throw new InvalidOperationException ("Slice path has no directory.");
+
+    _ = Directory.CreateDirectory (directory);
     File.WriteAllBytes (path, bytes);
   }
 

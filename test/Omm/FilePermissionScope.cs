@@ -19,19 +19,23 @@ internal abstract class FilePermissionScope : IDisposable {
       );
     }
 
-    if (Environment.IsPrivilegedProcess) {
-      return null;
-    }
-
-    return new UnixFilePermissionScope (
-      path,
-      UnixFileMode.UserWrite
-        | UnixFileMode.GroupWrite
-        | UnixFileMode.OtherWrite
-    );
+    return Environment.IsPrivilegedProcess switch {
+      true => null,
+      false => new UnixFilePermissionScope (
+        path,
+        UnixFileMode.UserWrite
+          | UnixFileMode.GroupWrite
+          | UnixFileMode.OtherWrite
+      ),
+    };
   }
 
-  public abstract void Dispose ();
+  public void Dispose () {
+    this.Dispose (true);
+    GC.SuppressFinalize (this);
+  }
+
+  protected virtual void Dispose (bool disposing) { }
 
   private sealed class WindowsFilePermissionScope : FilePermissionScope {
     private readonly string _path;
@@ -41,18 +45,22 @@ internal abstract class FilePermissionScope : IDisposable {
 
     [SupportedOSPlatform ("windows")]
     internal WindowsFilePermissionScope (
-      string path, FileSystemRights rights
+      string path,
+      FileSystemRights rights
     ) {
       this._path = path;
       this._rights = rights;
-      DirectoryInfo directory = new (path);
+
+      var directory = new DirectoryInfo (path);
       var security = directory.GetAccessControl ();
       var user = WindowsIdentity.GetCurrent ().User
         ?? throw new InvalidOperationException ("Current user has no SID.");
 
       this._user = user;
-      FileSystemAccessRule rule = new (
-        user, rights, AccessControlType.Deny
+      var rule = new FileSystemAccessRule (
+        user,
+        rights,
+        AccessControlType.Deny
       );
 
       security.AddAccessRule (rule);
@@ -60,20 +68,22 @@ internal abstract class FilePermissionScope : IDisposable {
     }
 
     [SupportedOSPlatform ("windows")]
-    public override void Dispose () {
-      if (this._disposed) {
-        return;
+    protected override void Dispose (bool disposing) {
+      if (disposing && !this._disposed) {
+        this._disposed = true;
+        var directory = new DirectoryInfo (this._path);
+        var security = directory.GetAccessControl ();
+        var rule = new FileSystemAccessRule (
+          this._user,
+          this._rights,
+          AccessControlType.Deny
+        );
+
+        _ = security.RemoveAccessRule (rule);
+        directory.SetAccessControl (security);
       }
 
-      this._disposed = true;
-      var directory = new DirectoryInfo (this._path);
-      var security = directory.GetAccessControl ();
-      var rule = new FileSystemAccessRule (
-        this._user, this._rights, AccessControlType.Deny
-      );
-
-      _ = security.RemoveAccessRule (rule);
-      directory.SetAccessControl (security);
+      base.Dispose (disposing);
     }
   }
 
@@ -83,22 +93,20 @@ internal abstract class FilePermissionScope : IDisposable {
     private bool _disposed;
 
     [UnsupportedOSPlatform ("windows")]
-    internal UnixFilePermissionScope (
-      string path, UnixFileMode remove
-    ) {
+    internal UnixFilePermissionScope (string path, UnixFileMode remove) {
       this._path = path;
       this._original = File.GetUnixFileMode (path);
       File.SetUnixFileMode (path, this._original & ~remove);
     }
 
     [UnsupportedOSPlatform ("windows")]
-    public override void Dispose () {
-      if (this._disposed) {
-        return;
+    protected override void Dispose (bool disposing) {
+      if (disposing && !this._disposed) {
+        this._disposed = true;
+        File.SetUnixFileMode (this._path, this._original);
       }
 
-      this._disposed = true;
-      File.SetUnixFileMode (this._path, this._original);
+      base.Dispose (disposing);
     }
   }
 }

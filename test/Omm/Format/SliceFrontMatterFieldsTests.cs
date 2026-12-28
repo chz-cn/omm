@@ -13,10 +13,22 @@ namespace Test.Format;
 
 public sealed class SliceFrontMatterFieldsTests {
   private static readonly DateTime _valid_created = new (
-    2026, 12, 7, 5, 43, 14, DateTimeKind.Utc
+    2026,
+    12,
+    7,
+    5,
+    43,
+    14,
+    DateTimeKind.Utc
   );
   private static readonly DateTime _valid_archived = new (
-    2026, 12, 8, 5, 43, 14, DateTimeKind.Utc
+    2026,
+    12,
+    8,
+    5,
+    43,
+    14,
+    DateTimeKind.Utc
   );
 
   [Fact]
@@ -26,20 +38,21 @@ public sealed class SliceFrontMatterFieldsTests {
     Assert.Equal (SliceStyle.Default, default_style);
     Assert.Equal (ReadSliceError.None, default_error);
 
-    foreach (var append in new[] {
+    SliceAppend[] appends = [
       SliceAppend.None,
       SliceAppend.Divider,
       SliceAppend.Timestamp,
-    }) {
+    ];
+
+    foreach (var append in appends) {
       var (style, error) = Fields (append: append).Validate ();
 
       Assert.Equal (SliceStyle.Append, style);
       Assert.Equal (ReadSliceError.None, error);
     }
 
-    var (archived_style, archived_error) = Fields (
-      archived: _valid_archived
-    ).Validate ();
+    var archived_fields = Fields (archived: _valid_archived);
+    var (archived_style, archived_error) = archived_fields.Validate ();
 
     Assert.Equal (SliceStyle.Archived, archived_style);
     Assert.Equal (ReadSliceError.None, archived_error);
@@ -53,7 +66,7 @@ public sealed class SliceFrontMatterFieldsTests {
     };
     var (style, error) = fields.Validate ();
 
-    Assert.Equal (default (SliceStyle), style);
+    Assert.Equal (default, style);
     Assert.Equal (ReadSliceError.FrontMatterMissing, error);
   }
 
@@ -67,11 +80,10 @@ public sealed class SliceFrontMatterFieldsTests {
     ];
 
     foreach (var append in appends) {
-      var (style, error) = Fields (
-        append: append, archived: _valid_archived
-      ).Validate ();
+      var fields = Fields (append: append, archived: _valid_archived);
+      var (style, error) = fields.Validate ();
 
-      Assert.Equal (default (SliceStyle), style);
+      Assert.Equal (default, style);
       Assert.Equal (ReadSliceError.ArchivedAppendPresent, error);
     }
   }
@@ -80,7 +92,7 @@ public sealed class SliceFrontMatterFieldsTests {
   public void Validate_RejectsUnknownAppendValue () {
     var (style, error) = Fields (append: (SliceAppend)99).Validate ();
 
-    Assert.Equal (default (SliceStyle), style);
+    Assert.Equal (default, style);
     Assert.Equal (ReadSliceError.AppendInvalid, error);
   }
 
@@ -103,7 +115,7 @@ public sealed class SliceFrontMatterFieldsTests {
       };
       var (style, error) = fields.Validate ();
 
-      Assert.Equal (default (SliceStyle), style);
+      Assert.Equal (default, style);
       Assert.Equal (ReadSliceError.IdentityInvalid, error);
     }
   }
