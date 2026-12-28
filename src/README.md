@@ -2,4 +2,6 @@
 
 This directory contains the production projects.
 
-- See the [library overview](Omm/README.md) for the public API highlights.
+- See the [library README](Omm/README.md) for the library structure and
+  local constraints.
+- See the [API reference](../doc/api.md) for every public type and member.

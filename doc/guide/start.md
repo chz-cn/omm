@@ -1,190 +1,170 @@
 # Getting started
 
-Omm stores one Markdown file per session and gives you typed access to it.
-Everything goes through one value type, `OmmSession`.
+This tutorial walks through one repository from an empty directory to an
+archived slice and a link. Omm stores each slice as one Markdown file and
+returns an error enum instead of throwing for expected failures.
 
-No method throws. Every operation that can fail returns an `OmmError`
-alongside its value, so the caller decides what to do.
+## Prepare the repository
 
-## Configure the memory root
+Omm can open any directory. Create the repository directory and one
+identity directory before you start:
 
-Omm needs to know where sessions live. Create
-`~/.config/omm/config.json`:
-
-```json
-{ "root": "C:/Users/you/.agents" }
+```sh
+mkdir -p /home/you/omm-demo/identities/alice
 ```
 
-Set `OMM_CONFIG` to read a different file. Omm refuses to guess: a missing,
-empty, or malformed configuration returns an error, and so does a `root`
-that does not exist.
+An identity is a directory name under `identities/`. It uses lowercase
+ASCII letters, `-`, and `.` only, is at most 64 bytes, and cannot contain
+`..`. Omm creates the `lock/` and `tmp/` directories when it opens the
+repository.
 
-Then open the root:
+## Optional configuration
+
+`CreateSliceAppend (identity)` reads `~/.config/omm/config.yml`, or the
+file named by the `OMM_CONFIG` environment variable when it is set:
+
+```yaml
+append: divider
+```
+
+The value is `None`, `divider`, or `timestamp`. If the file or the `append`
+key is absent, that overload creates a plain slice. Other overloads do not
+read the configuration file.
+
+## Open the repository
 
 ```csharp
-using Omm;
-using Omm.Sections;
+using Omm.Slices;
+using Omm.Storage;
 
-if (OmmSession.TryOpen (out var session) != OmmError.None) {
+var (repository, open_error) = Repository.TryOpen ("/home/you/omm-demo");
+
+if (open_error is not OpenRepositoryError.None) {
+  Console.WriteLine (open_error);
   return;
 }
 ```
 
-To skip the configuration file, pass the directory directly:
+`TryOpen` validates the path and creates the root, `lock/`, and `tmp/`
+directories. It does not create `identities/`.
+
+## Create a slice
+
+Use `CreateSliceAppend` with an explicit append style, or `CreateSlice`
+for a plain slice that rejects appends:
 
 ```csharp
-if (OmmSession.TryOpen ("C:/Users/you/.agents", out session)
-  != OmmError.None) {
-  return;
-}
-```
+var created = repository.CreateSliceAppend ("alice", SliceAppend.Divider);
 
-Both overloads leave the session unbound on failure, and every operation on
-an unbound session returns `OmmError.Unbound`.
-
-## Create a session
-
-A new session starts with no sections. Omm does not decide what a session
-should contain; supply a title and an identity, and add sections as you
-need them. The identity is never inferred from configuration.
-
-```csharp
-var (created, error) = session.Create ("记忆系统设计", "deepseek-v4-flash");
-
-if (error != OmmError.None) {
-  Console.WriteLine (error);
-  return;
-}
-```
-
-To create the session with one section already filled, pass its name and
-body:
-
-```csharp
-var (seeded, seedError) = session.Create (
-  "记忆系统设计",
-  "deepseek-v4-flash",
-  "意图",
-  "跨 harness 的会话记忆"
-);
-```
-
-Any further section is added by `Append` or `SetSection`, which create the
-section when it is absent.
-
-## Append and replace
-
-`Append` adds to the end of a section and creates the section when it does
-not exist. Use it for running notes.
-
-```csharp
-_ = session.Append (created.Meta.Id, "进展", "跑通第一轮");
-_ = session.Append (created.Meta.Id, "进展", "跑通第二轮");
-```
-
-`SetSection` replaces the whole body. Use it for state that has only one
-correct current value.
-
-```csharp
-_ = session.SetSection (created.Meta.Id, "决策", "用 C# 重写");
-```
-
-Passing an empty string keeps the heading and clears the body. To drop the
-section and its heading entirely, use `RemoveSection`:
-
-```csharp
-_ = session.RemoveSection (created.Meta.Id, "边界");
-```
-
-### A body cannot contain a section heading
-
-A section is a line starting with `##`. Content holding such a line would
-become another section when the file was read back, so `Create`, `Append`,
-and `SetSection` refuse it with `OmmError.ContentHasHeading`:
-
-```csharp
-var (_, rejected) = session.SetSection (
-  created.Meta.Id, "意图", "正文\n\n## 伪节\n\n更多");
-
-// rejected == OmmError.ContentHasHeading
-```
-
-Use `###` or deeper for structure inside a section. Nothing is written when
-the content is rejected, so the file keeps its previous state.
-
-## Read
-
-Listing returns metadata only:
-
-```csharp
-var (sessions, listError) = session.List ();
-
-if (listError != OmmError.None) {
+if (created.Error is not CreateSliceError.None) {
+  Console.WriteLine (created.Error);
   return;
 }
 
-foreach (var meta in sessions) {
-  Console.WriteLine ($"{meta.Id}  {meta.Title}  archived={meta.IsArchived}");
+SliceId id = created.Meta.Id;
+```
+
+The call fails with `IdentityNotDefined` when `identities/alice` is
+missing. Use `CreateSliceAppend ("alice")` to take the style from the
+configuration file.
+
+## Append content
+
+```csharp
+var append_error = repository.Append (id, "alice", "first note"u8);
+
+if (append_error is not AppendSliceError.None) {
+  Console.WriteLine (append_error);
 }
 ```
 
-Reading one session returns the metadata and every section:
+`Append` accepts raw bytes and adds `\n\n` before the content. A `divider`
+slice adds `\n\n---` after it; a `timestamp` slice adds a UTC quote line
+before the rule. Only append-mode slices accept appends. The identity must
+match the slice front matter.
+
+## Read metadata
 
 ```csharp
-var (result, readError) = session.Get (created.Meta.Id);
+var read = repository.ReadSliceMeta (id);
 
-if (readError != OmmError.None) {
+if (read.Error is not ReadSliceError.None) {
+  Console.WriteLine (read.Error);
   return;
 }
 
-foreach (string name in result.Sections.Keys) {
-  Console.WriteLine ($"## {name}");
-  Console.WriteLine (result.Sections[name]);
+if (read.IsArchived) {
+  Console.WriteLine (read.ArchivedMeta.Archived);
+}
+else {
+  Console.WriteLine ($"{read.Meta.Identity} {read.Meta.Created:O}");
 }
 ```
 
-Restrict the read to one section when you only need it:
+`ReadSliceMeta` returns metadata only, not the body. Open the slice file
+under `src/` to read the body. Use `ReadSliceMetaLarge` for files over
+2 MB.
+
+## Archive the slice
 
 ```csharp
-var (only, sectionError) = session.Get (created.Meta.Id, "进展");
+var archive_error = repository.Archive (id);
 
-// sectionError == OmmError.SectionNotFound when that section is absent
+if (archive_error is not ArchiveSliceError.None) {
+  Console.WriteLine (archive_error);
+}
 ```
 
-Section names match exactly, so `Notes` and `notes` are two sections. The
-indexer returns `null` for a missing section instead of throwing, so a
-read never needs a guard.
+Archiving is final. The front matter gains an `archived` timestamp and
+loses any `append` field; the body is kept unchanged. Later appends return
+`SliceArchived` and a second archive returns `SliceAlreadyArchived`.
 
-## Archive
-
-Archiving freezes a session. Afterwards, appends, title changes, section
-edits, and a second archive all return `OmmError.SessionArchived` or
-`OmmError.SessionAlreadyArchived`. Only clearing the archive is allowed:
+## Generate a link
 
 ```csharp
-_ = session.SetArchived (created.Meta.Id, true);
+var (link, link_error) = Link.Generate ("demo", id);
 
-// ... later
-_ = session.SetArchived (created.Meta.Id, false);
-```
-
-Reading an archived session still works. Archiving is a freeze, not a
-delete.
-
-## Check the setup
-
-```csharp
-var error = session.TryGetStatus (out var status);
-
-if (error != OmmError.None) {
+if (link_error is not GenerateLinkError.None) {
+  Console.WriteLine (link_error);
   return;
 }
 
-Console.WriteLine (status.Root);
-Console.WriteLine ($"{status.Active} active of {status.Total}");
+Console.WriteLine (link); // omm://demo/s/<uuid>
+```
+
+To map a repository identifier to a path, put one line per repository in
+`omm.map` at the repository root:
+
+```text
+demo /home/you/notes/demo
+```
+
+Then read it with `Link.GetMapInfo ("/home/you/omm-demo", "demo")` or list
+all entries with `Link.ReadMap ("/home/you/omm-demo")`.
+
+## Handle errors
+
+Every error enum has `None = 1`. Compare the error with `None`, for
+example `open_error is not OpenRepositoryError.None`. Use the value slot
+only when the error is `None`, because failure slots are `null!` or
+`default`. Errors are returned, never thrown for expected failures.
+
+Use a switch when one operation has several expected failures:
+
+```csharp
+switch (append_error) {
+  case AppendSliceError.None:
+    break;
+  case AppendSliceError.SliceArchived:
+  case AppendSliceError.NotAppendMode:
+    Console.WriteLine ("this slice cannot take appends");
+    break;
+  default:
+    return (AppendSliceError)(-1);
+}
 ```
 
 ## Next
 
-Continue with the [homepage](../index.md); the API reference lists every
-public type.
+- [Usage](../usage.md) explains formats and limits in detail.
+- [API reference](../api.md) lists every public type and member.

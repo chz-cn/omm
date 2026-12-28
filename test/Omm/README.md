@@ -1,72 +1,48 @@
 # Omm Tests
 
-This test project checks the behavior of the Omm library.
+This project tests the `Omm` library. It is a Microsoft Testing Platform
+executable using xUnit v3 and references the library project. Run the
+suite from the repository root with `dotnet test Omm.slnx`.
 
-Coverage follows the library types: each test file mirrors the library file
-it covers, so `SessionWriter.cs` is tested by `SessionWriterTests.cs`.
+## Organization
 
-Two supporting types make the tests independent:
+Test folders mirror the library folders, and test files mirror the
+library files or concepts they cover:
 
-- `MemoryRoot` creates a throwaway directory to act as the memory root and
-  deletes it on dispose.
-- Tests that exercise the configuration set the `OMM_CONFIG` environment
-  variable, then restore its previous value in a `finally` block.
+- `Configuration/` — `ConfigFileTests`.
+- `Format/` — `SliceFrontMatterTests` and `SliceFrontMatterFieldsTests`.
+- `Slices/` — `SliceAppendTests`, `SliceIdTests`, and `SliceMetaTests`.
+- `Storage/` — `AtomicTests`, `RepositoryIoTests`, `RepositoryMapTests`,
+  `RepositoryTests`, and `RepositoryWriteTests`.
 
-The reference implementation is a PowerShell module; behavior is compared
-against it rather than invented. That means a session file written by these
-tests is expected to match, byte for byte, the file that module writes for
-the same sequence of operations.
+Tests use real temporary directories and do not mock the file system.
+
+## Support types
+
+Three files at the project root support the tests:
+
+- `SliceTestContext` creates a temporary folder with a `repo/` folder and
+  a `config.yml` path, opens repositories with `Repository.TryOpen`, and
+  deletes the folder on dispose. Helpers add identities, seed slice files,
+  compute slice, lock, and temp paths, and read or write slice bytes.
+- `FilePermissionScope.TryDenyDirectoryWrite (path)` denies write access
+  to a directory for the current user while the scope lives and restores
+  it on dispose. It uses Windows ACL deny rules or Unix permission bits
+  and returns `null` when the process is privileged on Unix.
+- `TestAssembly` defines the `Environment` collection with
+  `DisableParallelization = true`. `ConfigFileTests` belongs to that
+  collection and saves and restores the `OMM_CONFIG` environment variable
+  in `finally` blocks.
 
 ## Test policy: no back doors
 
-`InternalsVisibleTo` must not be added. Every behavior has to be reachable
-through the public API.
-
-This was not a formality. The first version had five wrapper types
-(`SessionStore`, `SessionReader`, `SessionWriter`, `SessionEditor`,
-`StatusReporter`) that each held one field and forwarded to the next. Tests
-needed internals to check the file format, so `InternalsVisibleTo` was
-added. Removing it forced the wrappers to be merged into `OmmSession`,
-which is both a smaller surface and one less indirection per call. If a
-test needs an internal type, the API is missing a seam.
-
-## Working method: think first, ask when surprised
-
-Read the surrounding code before changing it. A rule that looks like it
-applies everywhere usually has an exception the existing code already
-encodes.
-
-Do not hard-code a value that the caller or the file should supply. A magic
-string in a helper is a decision nobody can find later.
-
-When something behaves differently from what you expected, say so instead of
-compiling around it. Twice in this repository a "fix" was written before the
-surprise was reported, and both times the fix was wrong:
-
-- `Root` was converted to an auto-property to satisfy a Roslynator rule,
-  which silently broke the `default` case and failed two tests.
-- A case-insensitive section map was replaced with a span comparison before
-  checking what the reference implementation did, which would have changed
-  behavior rather than made it consistent.
-
-Use the question tool when a change has two defensible answers and the code
-does not decide between them. A formatting nit is not worth a question; a
-semantic change to the on-disk format or the public API is.
-
-## Working method: do not script edits
-
-Batch string replacement with `pwsh` is how 94 compile errors were
-introduced: `SessionStore store = new (...)` became `var store = new (...)`
-after a blind `Replace`, and `new` lost its target type.
-
-The `edit` tool fails loudly when text does not match. Use it for every
-source change. Reserve `pwsh` for building, testing, formatting, and git.
-
-Weaker but real: `Set-Content` also rewrites encoding and line endings,
-while `edit` does not.
+`InternalsVisibleTo` must not be added. Every behavior must be reachable
+through the public API; if a test needs an internal type, the public API
+is missing a seam.
 
 ## Analyzer settings
 
-`test/Omm/.editorconfig` relaxes `CA2007`, `CS1591`, `CA1515`, `IDE0045`,
-and `IDE0046` for tests. Add a suppression there only for a test-specific
-diagnostic; keep the comment explaining why.
+`test/Omm/.editorconfig` relaxes rules that do not fit tests: `CA2007`
+(xUnit synchronization context), `CS1591` (no XML docs), `CA1515` (all
+public), and `IDE0045`/`IDE0046` (conditionals). Add a suppression there
+only for a test-specific diagnostic and keep the comment explaining why.

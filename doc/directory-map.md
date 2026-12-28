@@ -1,46 +1,78 @@
 # Directory map
 
-This page describes the layout of the repository.
+This page describes how the repository is laid out.
 
-- `src/` holds the production projects.
-  - `src/Omm/x.csproj` builds the .NET 10 `Omm` library assembly, a session
-    memory manager that reads and writes Markdown session files under a
-    configured root.
-  - Within the library, `OmmSession` is the single entry point and is a value
-    type holding only the root path; it creates, reads, edits, archives, and
-    reports on sessions directly. `OmmConfiguration` resolves the root,
-    `SessionDocument` parses and writes one file, `Section` is the ordered
-    section map, `OmmError` is the error vocabulary every operation returns,
-    and `SessionMeta`, `SessionResult`, and `SessionStatus` are the returned
-    value types. The `Omm` namespace holds `Section` alone; every other type
-    lives in `Omm.Sections`.
-  - `src/Omm/Sections/` holds every type in namespace `Omm.Sections`.
-  - Nothing in the library throws; failures come back as an `OmmError` value
-    beside the result.
-- `test/Omm/x.csproj` is the Microsoft Testing Platform test executable and
-  references the library.
+## Source
+
+- `src/` holds production projects.
+  - `src/Omm/x.csproj` builds the .NET 10 `Omm` library. The library
+    stores slices as Markdown files in a repository directory.
+  - Source folders follow namespaces:
+    - `Storage/` — `Repository` (repository operations), `Atomic`
+      (temporary files, locks, commits, handle primitives), and `Link`
+      (links and `omm.map`).
+    - `Slices/` — `SliceId`, `SliceMeta`, `ArchivedSliceMeta`,
+      `SliceAppend`, `SliceAppendText`, `SliceStyle`, `Timestamp`, and
+      `Result.cs` with the slice and atomic error enums,
+      `CreateSliceResult`, and `ReadSliceResult`.
+    - `Format/` — `SliceFrontMatter` and its parser, plus the
+      `SliceFrontMatterFields`, `SliceFrontMatterLines`, and
+      `SliceFrontMatterLayout` value types.
+    - `Configuration/` — `ConfigFile`, which resolves the config path and
+      loads the default append style.
+    - `Paths/` — `PathRules`, path validation and normalization.
+    - `Yaml/` — low-level incremental parser protocol types used by the
+      front matter and configuration parsers.
+  - The library does not throw for expected failures; operations return
+    error enums, most from `Slices/Result.cs`. `GenerateLinkError` and
+    `ReadMapError` live in `Storage/Link.cs`.
+- `test/` holds the test project.
+  - `test/Omm/x.csproj` is a Microsoft Testing Platform executable using
+    xUnit v3 and references the library project.
+  - Test folders mirror the library folders (`Configuration/`, `Format/`,
+    `Slices/`, `Storage/`), with shared helpers at the project root.
+
+## Build files
+
 - `Omm.slnx` groups the library and test projects for root-level builds.
-- Every project file is named `x.csproj`; repeating the directory name in the
-  filename adds no useful information. Project identity comes from its
-  directory and project metadata.
-- Build artifacts go to the system temporary directory's `build/`
-  subdirectory. `Directory.Build.props` derives each artifact name from the
-  project-relative path so projects named `x.csproj` do not collide.
-- `doc/` holds authored documentation and site-generation configuration.
-  - `doc/` contains usage guides, this directory map, and `format/` rules.
-    It is built into a site by DocFX.
-  - `doc/index.md` is the site homepage and links to `doc/usage.md`.
-  - `doc/docfx.json` configures API metadata inputs, Markdown/YAML scanning,
-    `_site` output, and the `exclude` list.
-  - `doc/toc.yml` links the usage, directory map, format, guide, and API
-    sections.
-  - `doc/guide/` holds authored step-by-step pages.
-  - `doc/format/` holds the Markdown and C# formatting rules.
-  - `api/` and `_site/` are generated output; their sources are project XML
-    comments and DocFX configuration.
-- `.agents/` holds agent-facing working notes and skills.
-- Small root files: `.editorconfig` configures formatting and analyzers;
-  `.gitattributes` sets line endings; `.gitignore` excludes generated and
-  temporary content; `Directory.Build.props` sets shared build properties;
-  `global.json` selects the SDK and test runner; `LICENSE` declares
-  Apache-2.0.
+- Every project file is named `x.csproj`; the directory name identifies
+  the project.
+- `Directory.Build.props` sets the target framework, language version,
+  analyzers, XML documentation generation, and artifact output. Build
+  artifacts go to the system temporary directory's `build/` folder, with
+  names derived from the project path so `x.csproj` projects do not
+  collide.
+- `global.json` selects the Microsoft Testing Platform runner for tests.
+
+## Documentation
+
+- `doc/` holds the authored documentation site sources.
+  - `index.md` is the homepage and links every site section.
+  - `guide/start.md` is the end-to-end tutorial.
+  - `usage.md` covers concepts, formats, and behavior limits.
+  - `api.md` is the hand-written API reference for all public types and
+    members.
+  - `directory-map.md` is this page.
+  - `README.md` holds contributor notes for this folder.
+  - `format/` holds the documentation, Markdown, README, and C# format
+    rules.
+  - `practice/` holds implementation practice notes.
+  - `toc.yml` files under `doc/`, `doc/guide/`, `doc/format/`, and
+    `doc/practice/` define site navigation.
+  - `docfx.json` configures the DocFX content glob `**/*.{md,yml}` and
+    excludes `_site/**` and `**/README.md`. It does not extract API
+    metadata; the API reference is the authored `api.md` page.
+  - `_site/` is DocFX output in the `doc/` directory. It is generated and
+    excluded from version control.
+- Every documentation page and `toc.yml` file is authored Markdown or
+  YAML; there is no generated `api/` folder.
+
+## Other files
+
+- `.agents/` holds agent-facing skills and task notes.
+- `.editorconfig` configures formatting and analyzer severities.
+- `.gitattributes` sets line endings.
+- `.gitignore` excludes generated output (`doc/_site/`, `**/obj/`,
+  `TestResults/`).
+- `LICENSE` declares Apache-2.0.
+- `README.md` is the repository entry point.

@@ -1,196 +1,270 @@
 # Omm usage
 
-Omm is a session memory manager for .NET 10. A session is one Markdown file
-under a configured root; Omm reads and writes those files and never becomes
-the source of truth itself.
+Omm stores agent memory as Markdown slice files inside one repository
+directory. A repository is a plain directory on disk; the files are the
+contract, so a normal read or grep can recover everything Omm knows. Omm
+adds validation, safe writes, and links on top.
 
-## Design rule
+No method throws for expected failures. Every fallible call returns an
+error enum valued `None = 1` on success. The caller inspects the enum
+instead of catching exceptions.
 
-A plain `read` or `grep` over the memory root can recover everything Omm
-knows. Omm only makes that faster and safer.
+## Repository layout
 
-No method throws. Every operation reports failure through an `OmmError`
-value, so a caller decides what to do instead of unwinding through code that
-did not expect an exception.
-
-## Capabilities
-
-- Create a session from a title and an identity, with an optional first
-  section.
-- Append to a section or replace a section body. Creating is automatic when
-  the named section does not exist.
-- Remove a section, retitle a session, and archive or unarchive it.
-- List session metadata, read one session or one section, and report root
-  status.
-- Read archived sessions; archiving is a freeze, not a delete.
-
-## Quick start
-
-Create a configuration file that names the memory root, at
-`~/.config/omm/config.json`:
-
-```json
-{ "root": "C:/Users/you/.agents" }
+```text
+<root>/
+  identities/
+    <identity>/       # must exist before creating a slice
+  lock/
+    <uuid>            # persistent lock file for one slice
+  tmp/
+    <uuid>            # temporary file while a write is in progress
+  src/
+    <first 2>/        # first two characters of the slice UUID
+      <last 34>.md    # slice file
+  omm.map             # optional repository map for links
 ```
 
-Point at a different file with the `OMM_CONFIG` environment variable. Then
-open the root:
+`Repository.TryOpen (path)` validates the path and creates the root,
+`lock/`, and `tmp/` directories. It does not create `identities/`. Each
+identity is a subdirectory name under `identities/`; see the identities
+section below.
 
-```csharp
-using Omm;
-using Omm.Sections;
+## Slice files
 
-if (OmmSession.TryOpen (out var session) != OmmError.None) {
-  return;
-}
-
-var (created, error) = session.Create (
-  "记忆系统设计", "deepseek-v4-flash", "意图", "跨 harness 的会话记忆"
-);
-
-if (error != OmmError.None) {
-  Console.WriteLine (error);
-}
-```
-
-`Section` lives in `Omm`, and everything else in `Omm.Sections`, so a
-consumer imports both.
-
-A new session starts with no sections. Omm does not decide what a session
-should contain: pass a section name and body when creating, or add sections
-afterwards with `Append` or `SetSection`, which create one on demand.
-
-Append to a section, then read it back:
-
-```csharp
-_ = session.Append (created.Meta.Id, "进展", "跑通第一轮");
-
-var (reopened, readError) = session.Get (created.Meta.Id, "进展");
-
-Console.WriteLine (reopened.Sections["进展"]);
-```
-
-An indexer lookup returns `null` for a missing section rather than throwing,
-so a read never needs a guard.
-
-## Content cannot contain headings
-
-A section is a line starting with `##`. A body that held such a line would
-become another section when the file was read back, or merge into one that
-already existed. `Create`, `Append`, and `SetSection` reject that content
-with `OmmError.ContentHasHeading` instead of writing it. Use `###` or deeper
-for structure inside a section.
-
-## How sessions are stored
-
-Every session lives in one shared pool, bucketed by the first two characters
-of its identifier:
-
-```
-<root>/sessions/<first two>/<rest>.md
-```
-
-Ownership is recorded in the front-matter, not in the path, so several
-identities can hold sessions in the same tree. Identifiers are lowercase
-UUIDv4 only.
-
-A session file looks like this:
+A slice file starts with a front matter block between `---` lines,
+followed by a body that Omm does not parse:
 
 ```markdown
 ---
-identity: deepseek-v4-flash
+identity: alice
 created: 2026-12-07T05:43:14Z
-updated: 2026-12-07T05:43:14Z
+append: divider
 ---
-
-# 记忆系统设计
-
-## 意图
-
-## 进展
 ```
 
-Only the sections the caller named appear, in the order they were written.
+The front matter keys are:
 
-The title appears only in the H1 and the identifier only in the file name,
-so neither is duplicated in the front-matter.
+- `identity` — required; the owner of the slice.
+- `created` — required; UTC time in `YYYY-MM-DDTHH:MM:SSZ` format.
+- `append` — optional; `None`, `divider`, or `timestamp`.
+- `archived` — optional; UTC time when the slice was archived.
 
-Every write goes to a temporary file in the same directory and then renames
-over the target, so a file under `sessions/` is never modified in place. That
-is what makes hard-link snapshots of the session directory safe.
+`append` and `archived` cannot both be present. A slice with `archived`
+is read-only; a slice with `append` accepts appended content; any other
+slice with both required fields is a plain slice. Unknown front matter
+lines are ignored when reading and preserved when archiving.
 
-## Archiving freezes a session
+Front matter parsing is strict:
 
-An archived session accepts no further changes. Clearing the archive is the
-only way back. Reading still works, because archiving is a freeze rather
-than a delete. Changing an archived session returns
-`OmmError.SessionArchived`.
+- Lines end with `\n`. A `\r` or invalid UTF-8 returns
+  `FrontMatterMalformed`.
+- A file that does not start with `---\n` returns `FrontMatterMissing`,
+  unless the first mismatching byte is `\r` or an invalid UTF-8 lead
+  byte, which returns `FrontMatterMalformed`.
+- Duplicate standard fields return `DuplicateField`.
+- Invalid identity, timestamp, or append value returns `IdentityInvalid`,
+  `TimestampInvalid`, or `AppendInvalid`.
+- An empty `archived:` value returns `ArchivedEmpty`.
+- `0001-01-01T00:00:00Z` is rejected because it collides with `default`.
+- The closing `---` must be alone on its line.
+
+`ReadSliceMeta` returns metadata only. Read the file directly when you
+need the body. `SliceId.TryFromPath` extracts an id from a slice path.
+
+## Identities
+
+An identity is a directory name under `identities/`. Valid identities are
+1 to 64 bytes long, use only lowercase ASCII letters, `-`, and `.`, are
+not `.`, and contain no `..`. The directory must already exist: creating a
+slice returns `IdentitiesMissing` when `identities/` is absent and
+`IdentityNotDefined` when the named directory is missing. Names match
+exactly and case-sensitively.
+
+`Append` also requires the supplied identity to equal the one in the
+slice front matter; a different existing identity returns
+`IdentityMismatch`. Creating a slice with an invalid identity returns
+`IdentityInvalid`.
+
+## Creating slices
+
+- `CreateSlice (identity)` creates a plain slice. Its written front
+  matter has `identity` and `created` only. `Append` on it returns
+  `NotAppendMode`.
+- `CreateSliceAppend (identity, append)` creates an append-mode slice
+  with the given append style. It does not read the configuration file.
+  An undefined value, including `default(SliceAppend)`, returns
+  `AppendInvalid`.
+- `CreateSliceAppend (identity)` reads the configured default append
+  style. An explicit `None` creates an append-mode slice with
+  `append: None` in the front matter, so appends succeed without a
+  suffix. When the configuration has no defined `append`, this overload
+  behaves like `CreateSlice (identity)`.
+
+`CreateSliceResult.Path` is the slice file path for a plain slice and
+`null` for an append-mode slice. The slice file is written to
+`src/<first 2>/<last 34>.md`, creating the bucket directory when needed.
+A UUID conflict returns `SliceAlreadyExists`.
+
+### Configuration file
+
+The configuration file is `~/.config/omm/config.yml`, or the path in the
+`OMM_CONFIG` environment variable when it is non-empty. The home directory
+comes from `HOME`, then `USERPROFILE`, then the user profile folder.
+
+```yaml
+append: divider
+```
+
+Only the `append` key is used. Valid values are `None`, `divider`, and
+`timestamp`, case-sensitively. Other keys are ignored, keys are
+case-sensitive, and a duplicate `append` key is malformed. A missing file
+or directory means no configured style and is not an error. Errors are
+`ConfigMalformed` for bad syntax, duplicate keys, or bad values;
+`ConfigTooLarge` for files of 2 MB or more; `ConfigPathInvalid` for an
+unusable path; and `IoFailure` for other I/O errors.
+
+## Appending
+
+`Append (id, identity, content)` appends raw bytes to an append-mode
+slice. It writes `\n\n`, then `content` unchanged, then a suffix selected
+by the slice's `append` field:
+
+- `None` — no suffix.
+- `Divider` — `\n\n---`.
+- `Timestamp` — `\n\n> <UTC time>\n\n---`.
+
+The timestamp uses the same `YYYY-MM-DDTHH:MM:SSZ` format and is cached
+for 200 ms. The identity must be valid, exist in `identities/`, and match
+the front matter. An archived slice returns `SliceArchived`; a plain
+slice returns `NotAppendMode`.
+
+`Append` takes a per-slice lock, retries when the lock is busy, and
+returns `LockTimeout` if it still cannot acquire it. It copies the slice
+to a temporary file, appends there, flushes to disk, and moves the
+temporary file over the original. Failure leaves the original file
+unchanged. Missing `lock/` or `tmp/` directories return
+`LockDirectoryNotFound` or `TempDirectoryNotFound`.
+
+## Archiving
+
+`Archive (id)` rewrites the front matter for an active slice. The new
+block keeps `identity` and `created`, adds `archived` with the current UTC
+time, drops any `append` line, and preserves unknown front matter lines in
+their original relative order after the standard fields. The body bytes
+are copied unchanged.
+
+Archiving is final; Omm has no unarchive operation. A second archive
+returns `SliceAlreadyArchived`, and appends to an archived slice return
+`SliceArchived`. Reading metadata of an archived slice still works:
+`ReadSliceResult.IsArchived` is true and `ArchivedMeta` holds the id,
+identity, creation time, and archive time.
+
+`Archive` uses the same lock, temporary file, flush, and overwrite
+commit flow as `Append`.
+
+## Reading metadata
+
+`ReadSliceMeta (id)` returns the slice id, identity, `created`, and
+either `append` (active slice) or `archived` (archived slice). It checks
+that `id.IsValid` is true (`InvalidUuid`), that the slice file exists
+(`SliceNotFound`), that the front matter is valid, and that the identity
+still exists in `identities/`.
+
+Slice files larger than 2 MB return `FileTooLarge`. Use
+`ReadSliceMetaLarge` for those files; it skips the 2 MB limit but still
+rejects files beyond the `uint` offset range (about 4 GB).
+`ReadSliceMeta` does not take a lock.
+
+## Links and `omm.map`
+
+`Link.Generate (repository_id, id)` returns
+`omm://{repository_id}/s/{uuid}` with no trailing newline. A repository id
+is 1 to 50 characters of lowercase ASCII letters, `-`, `.`, and `:`.
+Invalid ids return `RepositoryIdInvalid`; an invalid slice id returns
+`InvalidUuid`.
+
+`omm.map` lists repositories, one per line, as a repository id, one space,
+then arbitrary map info that may contain spaces:
+
+```text
+demo /home/you/notes/demo
+```
+
+Blank lines are ignored. `Link.ReadMap (root)` returns a frozen
+dictionary of all entries. `Link.GetMapInfo (root, repository_id)`
+returns one entry's map info. A missing or unusable root returns
+`RepositoryNotFound`; an existing root without `omm.map` returns
+`MapNotFound`. Malformed lines, a BOM, `\r`, or invalid UTF-8 return
+`MapMalformed`; an invalid id returns `RepositoryIdInvalid`; a duplicate
+id returns `DuplicateRepositoryId`; a lookup miss returns
+`RepositoryIdNotFound`. Reading never throws.
+
+## Limits
+
+- Slice files over 2 MB return `FileTooLarge` on ordinary read, append,
+  archive, and metadata paths. `ReadSliceMetaLarge` is the only exception.
+- Files beyond the `uint` offset range (about 4 GB) are rejected
+  everywhere.
+- Configuration files of 2 MB or more return `ConfigTooLarge`.
+- Identities are at most 64 bytes.
+- Timestamps are 20-byte UTC values with second precision.
+- Buffers passed to `Atomic.TryCopyRange` are supplied by the caller;
+  `Atomic` does not allocate scratch buffers.
+
+## Writing and locking
+
+All slice updates go through `Atomic`:
+
+1. `Atomic.TryCreate (path)` validates the target path.
+2. `Atomic.CreateTemp` creates a new file in `tmp/` with a fresh UUID,
+   `FileMode.CreateNew`, and `FileShare.None`.
+3. The writer fills the temporary file and flushes it.
+4. `Atomic.Commit (temp_path, overwrite)` moves it onto the target with
+   `File.Move`. `CreateSlice` passes `overwrite: false`; `Append` and
+   `Archive` pass `overwrite: true`.
+
+Locks are files under `lock/` named by the slice UUID. They are created
+with `OpenOrCreate` and `FileShare.None`, and they stay on disk after the
+call; Omm never deletes them. `Atomic.TryLock` makes one attempt;
+`Atomic.Lock` retries up to three times with 10, 20, and 40 ms delays.
+A missing `lock/` directory returns `LockDirectoryNotFound`, and a busy
+lock returns `Busy`, which repository operations report as `LockTimeout`.
+`CreateSlice` does not take a lock; its non-overwrite commit prevents
+replacing an existing slice.
+
+`Atomic` does not create directories. `Repository.TryOpen` creates the
+root, `lock/`, and `tmp/` directories so normal calls find them.
+
+## Errors and results
+
+Each area has its own error enum: `OpenRepositoryError`,
+`CreateSliceError`, `ReadSliceError`, `AppendSliceError`,
+`ArchiveSliceError`, `AtomicCreateError`, `AtomicOpenError`, `LockError`,
+`TempError`, `CommitError`, `GenerateLinkError`, and `ReadMapError`.
+Every enum is `: sbyte`, starts at `None = 1`, and leaves `0` unused for
+`default`.
+
+Check `error is not ErrorType.None` and ignore the value slot on failure:
+reference slots are `null!` and value slots are `default`. For example:
 
 ```csharp
-_ = session.SetArchived (created.Meta.Id, true);
-_ = session.SetArchived (created.Meta.Id, false);
+var (repository, open_error) = Repository.TryOpen (path);
+
+if (open_error is not OpenRepositoryError.None) {
+  return;
+}
 ```
 
-## Glossary
+`CreateSlice` and `ReadSliceResult` bundle the value and error in one
+struct. In `ReadSliceResult`, check `Error` first, then use `Meta` when
+`IsArchived` is false or `ArchivedMeta` when it is true. Switch on every
+known member and let the default arm return `(ErrorType)(-1)` for
+unknown values; see the [API reference](api.md) for the full member
+lists.
 
-Each entry names one thing and says what it is *not*, because the confusable
-neighbour is what causes mistakes. Definitions stop here; detail lives in
-the sections above or in the linked pages.
+## Next
 
-- **Memory root** — the directory named by the configuration. Not the
-  working directory or a workspace; it is a plain directory a user points
-  at.
-- **Session** — one conversation's record, stored as exactly one Markdown
-  file. Not a database row or a live connection; the file exists whether or
-  not a program is running.
-- **Section** — a `##` heading plus its body. Not a field with a fixed
-  schema: a new session has none, and `###` and deeper stay inside the body.
-- **Error** — an `OmmError` member naming why an operation did not succeed.
-  Not an exception; `OmmError.None` means success.
-- **Unbound** — a session never opened to a root, which is what `default`
-  gives. Not a session on a default root; there is no default root.
-- **Identity** — who owns a session, recorded in front-matter. Not a path
-  component; all identities share one pool.
-- **Session identifier** — a lowercase UUIDv4 naming one session. Not any
-  36-character hex string; the version and variant positions are pinned.
-- **Pool** — the single `sessions/` tree holding every identity's sessions,
-  bucketed by the first two characters of the identifier. Not one directory
-  per identity.
-- **Archive** — a terminal state allowing no change except unarchiving. Not
-  a delete: reading and listing still work.
-- **Append** — add content to the end of a section, creating it when absent.
-  Not a replace.
-- **Set** — replace an entire section body. Not an append or a merge.
-- **Atomic write** — write to a temporary file in the same directory, then
-  rename over the target. Not an in-place edit; that is why hard-link
-  snapshots are safe.
-- **Front-matter** — the fenced `key: value` block at the top of a session
-  file. Not a place for anything derivable: the title is in the H1 and the
-  identifier in the file name.
-
-## Format fidelity
-
-The on-disk format is the contract. Before changing anything that affects
-written bytes, compare against the reference implementation.
-
-The check that caught real problems: run the same operations through both
-implementations, normalize the timestamps with a regex, and compare byte
-for byte. Equal length and equal final byte are both worth asserting.
-
-One comparison no longer holds, and that is expected. The reference created
-four empty sections on every new session; this library creates none. For
-the same calls the reference therefore emits `## 意图` and `## 边界` and
-fixes the heading order, while this library writes only the sections the
-caller named, in write order, and the files differ.
-
-To compare the format itself rather than the default-list decision, make
-the reference's defaults explicit on both sides: create the session, then
-set each of the four sections by name through both implementations. With
-that, the bytes match after timestamp normalization.
-
-## Where to next
-
-- The guide walks through every operation.
-- The API reference lists every public type.
-- The format rules in `format/` describe how Markdown and C# are written in
-  this repository.
+- [Getting started](guide/start.md) is a short end-to-end tutorial.
+- [API reference](api.md) covers every public type and member.
+- [Directory map](directory-map.md) describes the repository layout.
