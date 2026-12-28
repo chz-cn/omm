@@ -24,18 +24,19 @@ public readonly struct Atomic {
   }
 
   public static (Atomic Atomic, AtomicCreateError Error) TryCreate (
-    string path) {
-    if (!PathRules.IsUsablePath (path)) {
-      return (default, AtomicCreateError.InvalidPath);
-    }
-
-    return (new Atomic (path), AtomicCreateError.None);
-  }
+    string path
+  ) => PathRules.IsUsablePath (path) switch {
+    true => (new Atomic (path), AtomicCreateError.None),
+    false => (default, AtomicCreateError.InvalidPath),
+  };
 
   public (SafeFileHandle Handler, AtomicOpenError Error) TryOpen () {
     try {
       var handle = File.OpenHandle (
-        this._path, FileMode.Open, FileAccess.Read, FileShare.Read
+        this._path,
+        FileMode.Open,
+        FileAccess.Read,
+        FileShare.Read
       );
 
       return (handle, AtomicOpenError.None);
@@ -64,7 +65,8 @@ public readonly struct Atomic {
   }
 
   public static (SafeFileHandle Handle, LockError Error) TryLock (
-    string lock_path) {
+    string lock_path
+  ) {
     if (!PathRules.IsUsablePath (lock_path)) {
       return (null!, LockError.InvalidPath);
     }
@@ -112,7 +114,8 @@ public readonly struct Atomic {
   }
 
   public static (SafeFileHandle Handle, LockError Error) Lock (
-    string lock_path) {
+    string lock_path
+  ) {
     int attempt = 0;
 
     while (true) {
@@ -132,14 +135,18 @@ public readonly struct Atomic {
   }
 
   public static (SafeFileHandle Handle, TempError Error) CreateTemp (
-    string temp_path) {
+    string temp_path
+  ) {
     if (!PathRules.IsUsablePath (temp_path)) {
       return (null!, TempError.InvalidPath);
     }
 
     try {
       var handle = File.OpenHandle (
-        temp_path, FileMode.CreateNew, FileAccess.Write, FileShare.None
+        temp_path,
+        FileMode.CreateNew,
+        FileAccess.Write,
+        FileShare.None
       );
 
       return (handle, TempError.None);
@@ -173,9 +180,7 @@ public readonly struct Atomic {
       File.Move (temp_path, this._path, overwrite);
       return CommitError.None;
     }
-    catch (IOException exception) when (
-      !overwrite && IsAlreadyExists (exception)
-    ) {
+    catch (IOException ex) when (!overwrite && IsAlreadyExists (ex)) {
       return CommitError.AlreadyExists;
     }
     catch (PathTooLongException) {
@@ -194,9 +199,8 @@ public readonly struct Atomic {
       return CommitError.IoFailure;
     }
 
-
-    static bool IsAlreadyExists (IOException exception) {
-      int code = exception.HResult & 0xFFFF;
+    static bool IsAlreadyExists (IOException ex) {
+      int code = ex.HResult & 0xFFFF;
 
       return OperatingSystem.IsWindows () switch {
         true => code is 0x50 or 0xB7,
@@ -204,9 +208,6 @@ public readonly struct Atomic {
       };
     }
   }
-
-  public static void DeleteTemp (string temp_path)
-    => File.Delete (temp_path);
 
   public static uint TryGetLength (SafeFileHandle handle)
     => RandomAccess.GetLength (handle) switch {
@@ -216,7 +217,10 @@ public readonly struct Atomic {
     };
 
   public static bool TryWrite (
-    SafeFileHandle handle, ReadOnlySpan<byte> data, ref uint position) {
+    SafeFileHandle handle,
+    ReadOnlySpan<byte> data,
+    ref uint position
+  ) {
     if (data.Length > uint.MaxValue - position) {
       return false;
     }
@@ -247,9 +251,7 @@ public readonly struct Atomic {
 
     while (remaining > 0) {
       int wanted = (int)Math.Min (remaining, (uint)buffer.Length);
-      int read = RandomAccess.Read (
-        source, buffer[..wanted], read_position
-      );
+      int read = RandomAccess.Read (source, buffer[..wanted], read_position);
 
       if (read is 0) {
         return false;
@@ -261,11 +263,6 @@ public readonly struct Atomic {
       remaining -= (uint)read;
     }
 
-    return true;
-  }
-
-  public static bool TryFlush (SafeFileHandle handle) {
-    RandomAccess.FlushToDisk (handle);
     return true;
   }
 }

@@ -42,10 +42,7 @@ public static class Timestamp {
       Volatile.Write (ref _stamp, tick);
     }
 
-    return new (
-      ticks - (ticks % TimeSpan.TicksPerSecond),
-      DateTimeKind.Utc
-    );
+    return new (ticks - (ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
   }
 
   public static void Format (DateTime time, scoped ref byte start) {
@@ -102,70 +99,85 @@ public static class Timestamp {
       return default;
     }
 
-    const byte Zero = (byte)'0';
-
-    int year = ((text[0] - Zero) * 1000)
-      + ((text[1] - Zero) * 100)
-      + ((text[2] - Zero) * 10)
-      + (text[3] - Zero);
-    int month = ((text[5] - Zero) * 10)
-      + (text[6] - Zero);
-    int day = ((text[8] - Zero) * 10)
-      + (text[9] - Zero);
-    int hour = ((text[11] - Zero) * 10)
-      + (text[12] - Zero);
-    int minute = ((text[14] - Zero) * 10)
-      + (text[15] - Zero);
-    int second = ((text[17] - Zero) * 10)
-      + (text[18] - Zero);
+    int year = ParseYear (text);
+    int month = ParseTwoDigits (text, 5);
+    int day = ParseTwoDigits (text, 8);
+    int hour = ParseTwoDigits (text, 11);
+    int minute = ParseTwoDigits (text, 14);
+    int second = ParseTwoDigits (text, 17);
 
     if (year is 0 || day > DateTime.DaysInMonth (year, month)) {
       return default;
     }
 
-    if (year is 1 && month is 1 && day is 1
-      && hour is 0 && minute is 0 && second is 0) {
-      return default;
-    }
+    bool is_default_timestamp = year is 1
+      && month is 1
+      && day is 1
+      && hour is 0
+      && minute is 0
+      && second is 0;
 
-    return new (year, month, day, hour, minute, second, DateTimeKind.Utc);
+    return is_default_timestamp switch {
+      true => default,
+      false => new DateTime (
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        DateTimeKind.Utc
+      ),
+    };
   }
 
-  private static bool IsValid (ReadOnlySpan<byte> text) {
-    if (text.Length is not Size) {
+  private static bool IsValid (ReadOnlySpan<byte> text)
+    => text.Length is Size
+      && HasSeparators (text)
+      && IsAllDigits (text[..4])
+      && IsBetween (text[5..7], 1, 12)
+      && IsBetween (text[8..10], 1, 31)
+      && IsBetween (text[11..13], 0, 23)
+      && IsBetween (text[14..16], 0, 59)
+      && IsBetween (text[17..19], 0, 59);
+
+  private static bool HasSeparators (ReadOnlySpan<byte> text)
+    => text[4] is (byte)'-'
+      && text[7] is (byte)'-'
+      && text[10] is (byte)'T'
+      && text[13] is (byte)':'
+      && text[16] is (byte)':'
+      && text[19] is (byte)'Z';
+
+  private static bool IsBetween (ReadOnlySpan<byte> text, int min, int max) {
+    if (!IsAllDigits (text)) {
       return false;
     }
 
-    for (int index = 0; index < Size; index += 1) {
-      byte value = text[index];
-      bool valid = index switch {
-        0 or 1 or 2 or 3 => value is >= (byte)'0' and <= (byte)'9',
-        4 or 7 => value is (byte)'-',
-        5 => value is (byte)'0' or (byte)'1',
-        6 => value is >= (byte)'0' and <= (byte)'9'
-          && ((((text[5] - (byte)'0') * 10) + (value - (byte)'0'))
-            is >= 1 and <= 12),
-        8 => value is >= (byte)'0' and <= (byte)'3',
-        9 => value is >= (byte)'0' and <= (byte)'9'
-          && ((((text[8] - (byte)'0') * 10) + (value - (byte)'0'))
-            is >= 1 and <= 31),
-        10 => value is (byte)'T',
-        11 => value is >= (byte)'0' and <= (byte)'2',
-        12 => value is >= (byte)'0' and <= (byte)'9'
-          && ((((text[11] - (byte)'0') * 10) + (value - (byte)'0'))
-            <= 23),
-        13 or 16 => value is (byte)':',
-        14 or 17 => value is >= (byte)'0' and <= (byte)'5',
-        15 or 18 => value is >= (byte)'0' and <= (byte)'9',
-        19 => value is (byte)'Z',
-        _ => false,
-      };
+    int value = ParseTwoDigits (text, 0);
 
-      if (!valid) {
+    return value >= min && value <= max;
+  }
+
+  private static bool IsAllDigits (ReadOnlySpan<byte> text) {
+    for (int index = 0; index < text.Length; index += 1) {
+      if (!IsDigit (text[index])) {
         return false;
       }
     }
 
     return true;
   }
+
+  private static bool IsDigit (byte value)
+    => value is >= (byte)'0' and <= (byte)'9';
+
+  private static int ParseYear (ReadOnlySpan<byte> text)
+    => ((text[0] - (byte)'0') * 1000)
+      + ((text[1] - (byte)'0') * 100)
+      + ((text[2] - (byte)'0') * 10)
+      + (text[3] - (byte)'0');
+
+  private static int ParseTwoDigits (ReadOnlySpan<byte> text, int offset)
+    => ((text[offset] - (byte)'0') * 10) + (text[offset + 1] - (byte)'0');
 }

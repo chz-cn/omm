@@ -104,18 +104,19 @@ public static class PathRules {
       }
 
       if (value is ':') {
-        if (index is not 1
+        bool invalid_drive_colon = index is not 1
           || path.Length < 3
           || !char.IsAsciiLetter (path[0])
-          || path[2] is not ('\\' or '/')) {
+          || path[2] is not ('\\' or '/');
+
+        if (invalid_drive_colon) {
           return true;
         }
 
         continue;
       }
 
-      if (value is not ('\\' or '/')
-        && invalid_name.IndexOf (value) >= 0) {
+      if (value is not ('\\' or '/') && invalid_name.IndexOf (value) >= 0) {
         return true;
       }
     }

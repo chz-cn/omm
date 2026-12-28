@@ -41,7 +41,8 @@ internal abstract class FilePermissionScope : IDisposable {
 
     [SupportedOSPlatform ("windows")]
     internal WindowsFilePermissionScope (
-      string path, FileSystemRights rights) {
+      string path, FileSystemRights rights
+    ) {
       this._path = path;
       this._rights = rights;
       DirectoryInfo directory = new (path);
@@ -83,7 +84,8 @@ internal abstract class FilePermissionScope : IDisposable {
 
     [UnsupportedOSPlatform ("windows")]
     internal UnixFilePermissionScope (
-      string path, UnixFileMode remove) {
+      string path, UnixFileMode remove
+    ) {
       this._path = path;
       this._original = File.GetUnixFileMode (path);
       File.SetUnixFileMode (path, this._original & ~remove);

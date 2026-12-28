@@ -154,23 +154,28 @@ public ref struct KeyParser {
   }
 
   private bool AppendKeyScalar (int unit) {
-    if (this._length is 0
+    bool invalid_leading_indicator = this._length is 0
       && unit is not ('-' or '?' or ':')
-      && IsIndicator (unit)) {
+      && IsIndicator (unit);
+
+    if (invalid_leading_indicator) {
       return false;
     }
 
-    if (this._length is 1
+    bool invalid_after_indicator = this._length is 1
       && (this._first is '-' or '?' or ':')
-      && (unit is ' ' || IsWhiteSpaceUnit (unit)
-        || IsControlUnit (unit))) {
+      && (unit is ' ' || IsWhiteSpaceUnit (unit) || IsControlUnit (unit));
+
+    if (invalid_after_indicator) {
       return false;
     }
 
-    if (IsControlUnit (unit)
+    bool invalid_scalar_unit = IsControlUnit (unit)
       || unit is ',' or '[' or ']' or '{' or '}'
       || (unit is not ' ' && IsWhiteSpaceUnit (unit))
-      || (unit is '#' && this._length > 0 && this._previous is ' ')) {
+      || (unit is '#' && this._length > 0 && this._previous is ' ');
+
+    if (invalid_scalar_unit) {
       return false;
     }
 

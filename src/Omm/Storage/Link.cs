@@ -42,23 +42,26 @@ public static class Link {
   private static readonly UTF8Encoding _strict_utf8 = new (false, true);
 
   public static (string Link, GenerateLinkError Error) Generate (
-    string? repository_id, SliceId id) {
+    string? repository_id,
+    SliceId id
+  ) {
     if (repository_id is null || !IsValidRepositoryId (repository_id)) {
       return (null!, GenerateLinkError.RepositoryIdInvalid);
     }
 
-    if (!id.IsValid) {
-      return (null!, GenerateLinkError.InvalidUuid);
-    }
-
-    return (BuildLink (repository_id, id), GenerateLinkError.None);
+    return id.IsValid switch {
+      true => (BuildLink (repository_id, id), GenerateLinkError.None),
+      false => (null!, GenerateLinkError.InvalidUuid),
+    };
   }
 
   public static (Dict Entries, ReadMapError Error) ReadMap (string root)
     => ReadMapFile (root);
 
   public static (string MapInfo, ReadMapError Error) GetMapInfo (
-    string root, string? repository_id) {
+    string root,
+    string? repository_id
+  ) {
     if (repository_id is null || !IsValidRepositoryId (repository_id)) {
       return (null!, ReadMapError.RepositoryIdInvalid);
     }
@@ -69,11 +72,10 @@ public static class Link {
       return (null!, map_error);
     }
 
-    if (!entries.TryGetValue (repository_id, out string? map_info)) {
-      return (null!, ReadMapError.RepositoryIdNotFound);
-    }
-
-    return (map_info, ReadMapError.None);
+    return entries.TryGetValue (repository_id, out string? map_info) switch {
+      true => (map_info, ReadMapError.None),
+      false => (null!, ReadMapError.RepositoryIdNotFound),
+    };
   }
 
   private static string BuildLink (string repository_id, SliceId id) {
@@ -84,8 +86,7 @@ public static class Link {
     return $"omm://{repository_id}/s/{chars}";
   }
 
-  private static (Dict Entries, ReadMapError Error) ReadMapFile (
-    string root) {
+  private static (Dict Entries, ReadMapError Error) ReadMapFile (string root) {
     if (!PathRules.IsUsablePath (root)) {
       return (null!, ReadMapError.RepositoryNotFound);
     }
@@ -93,8 +94,11 @@ public static class Link {
     try {
       string map_path = Path.Combine (root, MapFileName);
 
-      using SafeFileHandle handle = File.OpenHandle (
-        map_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite
+      using var handle = File.OpenHandle (
+        map_path,
+        FileMode.Open,
+        FileAccess.Read,
+        FileShare.ReadWrite
       );
 
       return ParseMapStream (handle);
@@ -131,9 +135,7 @@ public static class Link {
     }
 
     foreach (char value in id) {
-      if (value is not ((>= 'a' and <= 'z') or '-'
-        or '.'
-        or ':')) {
+      if (value is not ((>= 'a' and <= 'z') or '-' or '.' or ':')) {
         return false;
       }
     }
@@ -141,15 +143,14 @@ public static class Link {
     return true;
   }
 
-  private static (Dict Entries, ReadMapError Error)
-    ParseMapStream (SafeFileHandle handle) {
+  private static (Dict Entries, ReadMapError Error) ParseMapStream (
+    SafeFileHandle handle
+  ) {
     var decoder = _strict_utf8.GetDecoder ();
     Span<byte> bytes = stackalloc byte[MapBufferSize];
     Span<char> chars = stackalloc char[MapBufferSize];
     StringBuilder line = new ();
-    Dictionary<string, string> entries = new (
-      StringComparer.Ordinal
-    );
+    Dictionary<string, string> entries = new (StringComparer.Ordinal);
     bool is_first_char = true;
     long offset = 0;
 
@@ -201,9 +202,7 @@ public static class Link {
     }
 
     try {
-      int tail = decoder.GetChars (
-        ReadOnlySpan<byte>.Empty, chars, true
-      );
+      int tail = decoder.GetChars ([], chars, true);
 
       for (int index = 0; index < tail; index += 1) {
         char value = chars[index];
@@ -245,7 +244,9 @@ public static class Link {
   }
 
   private static ReadMapError AddMapLine (
-    StringBuilder line, Dictionary<string, string> entries) {
+    StringBuilder line,
+    Dictionary<string, string> entries
+  ) {
     if (line.Length is 0) {
       return ReadMapError.None;
     }
@@ -274,7 +275,8 @@ public static class Link {
     }
 
     string map_info = line.ToString (
-      separator + 1, line.Length - separator - 1
+      separator + 1,
+      line.Length - separator - 1
     );
 
     return entries.TryAdd (id, map_info) switch {

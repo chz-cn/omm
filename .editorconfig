@@ -255,6 +255,9 @@ dotnet_diagnostic.S3246.severity = none
 # Error for `IOwner` this liked class
 dotnet_diagnostic.S101.severity = none
 
+# S3267: Loops should be simplified with "LINQ" expressions
+dotnet_diagnostic.S3267.severity = none
+
 
 # -- Roslynator --
 

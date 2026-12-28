@@ -732,10 +732,12 @@ public sealed class RepositoryWriteTests {
         false => position + newline,
       };
 
-      if (end - position == 3
+      bool is_closing_fence = end - position == 3
         && bytes[position] == (byte)'-'
         && bytes[position + 1] == (byte)'-'
-        && bytes[position + 2] == (byte)'-') {
+        && bytes[position + 2] == (byte)'-';
+
+      if (is_closing_fence) {
         return position + 3;
       }
 

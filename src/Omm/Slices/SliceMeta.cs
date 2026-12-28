@@ -5,26 +5,19 @@ using System;
 
 namespace Omm.Slices;
 
-public readonly struct SliceMeta : IEquatable<SliceMeta> {
-  public SliceMeta (
-    SliceId id,
-    string identity,
-    DateTime created,
-    SliceAppend append
-  ) {
-    this.Id = id;
-    this.Identity = identity;
-    this.Created = created;
-    this.Append = append;
-  }
+public readonly struct SliceMeta (
+  SliceId id,
+  string identity,
+  DateTime created,
+  SliceAppend append
+) : IEquatable<SliceMeta> {
+  public SliceId Id { get; } = id;
 
-  public SliceId Id { get; }
+  public string Identity { get; } = identity;
 
-  public string Identity { get; }
+  public DateTime Created { get; } = created;
 
-  public DateTime Created { get; }
-
-  public SliceAppend Append { get; }
+  public SliceAppend Append { get; } = append;
 
   public int TryFormatTo (Span<byte> destination) {
     Span<byte> append_text = stackalloc byte[SliceAppendText.MaxLength];
@@ -32,29 +25,29 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
     bool has_append = this.Append != default;
 
     if (has_append) {
-      append_length = SliceAppendText.TryFormatTo (
-        this.Append, append_text
-      );
+      append_length = SliceAppendText.TryFormatTo (this.Append, append_text);
 
       if (append_length is 0) {
         return 0;
       }
     }
 
-    Span<byte> created = stackalloc byte[Timestamp.Size];
+    Span<byte> created_text = stackalloc byte[Timestamp.Size];
 
-    int created_length = Timestamp.TryFormatTo (this.Created, created);
+    int created_length = Timestamp.TryFormatTo (this.Created, created_text);
 
     if (created_length is 0) {
       return 0;
     }
 
-    int required = "---\n"u8.Length
-      + "identity: "u8.Length + this.Identity.Length + 1
-      + "created: "u8.Length + created_length + 1;
+    int required = SliceHeaderFormat.Fence.Length
+      + SliceHeaderFormat.IdentityPrefix.Length
+      + this.Identity.Length + 1
+      + SliceHeaderFormat.CreatedPrefix.Length
+      + created_length + 1;
 
     if (has_append) {
-      required += "append: "u8.Length + append_length + 1;
+      required += SliceHeaderFormat.AppendPrefix.Length + append_length + 1;
     }
 
     if (destination.Length < required) {
@@ -64,18 +57,25 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
     int offset = 0;
 
     offset += SliceHeaderFormat.WriteLiteral (
-      destination[offset..], "---\n"u8
+      destination[offset..],
+      SliceHeaderFormat.Fence
     );
     offset += SliceHeaderFormat.WriteAsciiField (
-      destination[offset..], "identity: "u8, this.Identity
+      destination[offset..],
+      SliceHeaderFormat.IdentityPrefix,
+      this.Identity
     );
     offset += SliceHeaderFormat.WriteBytesField (
-      destination[offset..], "created: "u8, created[..created_length]
+      destination[offset..],
+      SliceHeaderFormat.CreatedPrefix,
+      created_text[..created_length]
     );
 
     if (has_append) {
       offset += SliceHeaderFormat.WriteBytesField (
-        destination[offset..], "append: "u8, append_text[..append_length]
+        destination[offset..],
+        SliceHeaderFormat.AppendPrefix,
+        append_text[..append_length]
       );
     }
 
@@ -84,9 +84,7 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
 
   public bool Equals (SliceMeta other)
     => this.Id.Equals (other.Id)
-    && string.Equals (
-      this.Identity, other.Identity, StringComparison.Ordinal
-    )
+    && string.Equals (this.Identity, other.Identity, StringComparison.Ordinal)
     && this.Created.Equals (other.Created)
     && this.Append == other.Append;
 
@@ -101,42 +99,38 @@ public readonly struct SliceMeta : IEquatable<SliceMeta> {
   );
 }
 
-public readonly struct ArchivedSliceMeta : IEquatable<ArchivedSliceMeta> {
-  public ArchivedSliceMeta (
-    SliceId id,
-    string identity,
-    DateTime created,
-    DateTime archived
-  ) {
-    this.Id = id;
-    this.Identity = identity;
-    this.Created = created;
-    this.Archived = archived;
-  }
+public readonly struct ArchivedSliceMeta (
+  SliceId id,
+  string identity,
+  DateTime created,
+  DateTime archived
+) : IEquatable<ArchivedSliceMeta> {
+  public SliceId Id { get; } = id;
 
-  public SliceId Id { get; }
+  public string Identity { get; } = identity;
 
-  public string Identity { get; }
+  public DateTime Created { get; } = created;
 
-  public DateTime Created { get; }
-
-  public DateTime Archived { get; }
+  public DateTime Archived { get; } = archived;
 
   public int TryFormatTo (Span<byte> destination) {
-    Span<byte> created = stackalloc byte[Timestamp.Size];
-    Span<byte> archived = stackalloc byte[Timestamp.Size];
+    Span<byte> created_text = stackalloc byte[Timestamp.Size];
+    Span<byte> archived_text = stackalloc byte[Timestamp.Size];
 
-    int created_length = Timestamp.TryFormatTo (this.Created, created);
-    int archived_length = Timestamp.TryFormatTo (this.Archived, archived);
+    int created_length = Timestamp.TryFormatTo (this.Created, created_text);
+    int archived_length = Timestamp.TryFormatTo (this.Archived, archived_text);
 
     if (created_length is 0 || archived_length is 0) {
       return 0;
     }
 
-    int required = "---\n"u8.Length
-      + "identity: "u8.Length + this.Identity.Length + 1
-      + "created: "u8.Length + created_length + 1
-      + "archived: "u8.Length + archived_length + 1;
+    int required = SliceHeaderFormat.Fence.Length
+      + SliceHeaderFormat.IdentityPrefix.Length
+      + this.Identity.Length + 1
+      + SliceHeaderFormat.CreatedPrefix.Length
+      + created_length + 1
+      + SliceHeaderFormat.ArchivedPrefix.Length
+      + archived_length + 1;
 
     if (destination.Length < required) {
       return 0;
@@ -145,16 +139,23 @@ public readonly struct ArchivedSliceMeta : IEquatable<ArchivedSliceMeta> {
     int offset = 0;
 
     offset += SliceHeaderFormat.WriteLiteral (
-      destination[offset..], "---\n"u8
+      destination[offset..],
+      SliceHeaderFormat.Fence
     );
     offset += SliceHeaderFormat.WriteAsciiField (
-      destination[offset..], "identity: "u8, this.Identity
+      destination[offset..],
+      SliceHeaderFormat.IdentityPrefix,
+      this.Identity
     );
     offset += SliceHeaderFormat.WriteBytesField (
-      destination[offset..], "created: "u8, created[..created_length]
+      destination[offset..],
+      SliceHeaderFormat.CreatedPrefix,
+      created_text[..created_length]
     );
     offset += SliceHeaderFormat.WriteBytesField (
-      destination[offset..], "archived: "u8, archived[..archived_length]
+      destination[offset..],
+      SliceHeaderFormat.ArchivedPrefix,
+      archived_text[..archived_length]
     );
 
     return offset;
@@ -162,9 +163,7 @@ public readonly struct ArchivedSliceMeta : IEquatable<ArchivedSliceMeta> {
 
   public bool Equals (ArchivedSliceMeta other)
     => this.Id.Equals (other.Id)
-    && string.Equals (
-      this.Identity, other.Identity, StringComparison.Ordinal
-    )
+    && string.Equals (this.Identity, other.Identity, StringComparison.Ordinal)
     && this.Created.Equals (other.Created)
     && this.Archived.Equals (other.Archived);
 
@@ -180,6 +179,16 @@ public readonly struct ArchivedSliceMeta : IEquatable<ArchivedSliceMeta> {
 }
 
 file static class SliceHeaderFormat {
+  public static ReadOnlySpan<byte> Fence => "---\n"u8;
+
+  public static ReadOnlySpan<byte> IdentityPrefix => "identity: "u8;
+
+  public static ReadOnlySpan<byte> CreatedPrefix => "created: "u8;
+
+  public static ReadOnlySpan<byte> AppendPrefix => "append: "u8;
+
+  public static ReadOnlySpan<byte> ArchivedPrefix => "archived: "u8;
+
   public static int WriteAsciiField (
     Span<byte> destination,
     ReadOnlySpan<byte> prefix,
@@ -212,7 +221,9 @@ file static class SliceHeaderFormat {
   }
 
   public static int WriteLiteral (
-    Span<byte> destination, ReadOnlySpan<byte> text) {
+    Span<byte> destination,
+    ReadOnlySpan<byte> text
+  ) {
     text.CopyTo (destination);
     return text.Length;
   }

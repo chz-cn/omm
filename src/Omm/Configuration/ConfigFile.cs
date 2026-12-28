@@ -11,6 +11,11 @@ using Omm.Paths;
 using Omm.Slices;
 using Omm.Yaml;
 
+using LoadAppendResult = (
+  Omm.Slices.SliceAppend Append,
+  Omm.Slices.CreateSliceError Error
+);
+
 namespace Omm.Configuration;
 
 public static class ConfigFile {
@@ -22,10 +27,7 @@ public static class ConfigFile {
   private const int MaxAppendValueLength = 9;
   private const long MaxConfigFileLength = 2 * 1024 * 1024;
 
-  public static (
-    SliceAppend Append,
-    CreateSliceError Error
-  ) TryLoadDefaultAppend () {
+  public static LoadAppendResult TryLoadDefaultAppend () {
     var (path, err) = TryGetConfigPath ();
 
     if (err is not CreateSliceError.None) {
@@ -69,8 +71,10 @@ public static class ConfigFile {
     }
   }
 
-  private static (SliceAppend Append, CreateSliceError Error) ReadAppend (
-    SafeFileHandle handle, long length) {
+  private static LoadAppendResult ReadAppend (
+    SafeFileHandle handle,
+    long length
+  ) {
     Span<byte> key_buffer = stackalloc byte[MaxKeyLength];
     Span<byte> value_buffer = stackalloc byte[MaxAppendValueLength];
     ConfigParser parser = new (key_buffer, value_buffer);
@@ -93,12 +97,12 @@ public static class ConfigFile {
     }
 
     var error = parser.Finish ();
+    bool finished = error is CreateSliceError.None;
 
-    if (error is not CreateSliceError.None) {
-      return (default, error);
-    }
-
-    return (parser.Append, CreateSliceError.None);
+    return finished switch {
+      true => (parser.Append, CreateSliceError.None),
+      false => (default, error),
+    };
   }
 
   public static string GetConfigPath () {
@@ -124,7 +128,10 @@ public static class ConfigFile {
     }
 
     return Path.Combine (
-      profile, ConfigDirectory, ProductDirectory, ConfigFileName
+      profile,
+      ConfigDirectory,
+      ProductDirectory,
+      ConfigFileName
     );
   }
 
@@ -163,9 +170,11 @@ public static class ConfigFile {
     public readonly CreateSliceError Error => this._error;
 
     public void Feed (ReadOnlySpan<byte> bytes) {
-      for (int index = 0;
-        index < bytes.Length && this._error is CreateSliceError.None;
-        index += 1) {
+      for (int index = 0; index < bytes.Length; index += 1) {
+        if (this._error is not CreateSliceError.None) {
+          break;
+        }
+
         this.ProcessByte (bytes[index]);
       }
     }
@@ -228,9 +237,8 @@ public static class ConfigFile {
         case KeyFeedOutcome.Continue:
           return;
         case KeyFeedOutcome.Complete:
-          bool is_append = this._key.TryGetKey (
-            out var key
-          ) && key.SequenceEqual ("append"u8);
+          bool is_append = this._key.TryGetKey (out var key)
+            && key.SequenceEqual ("append"u8);
 
           if (is_append) {
             if (this._append_seen) {

@@ -29,8 +29,9 @@ public readonly struct Repository {
     this.Root = root;
   }
 
-  public static (Repository Repository, OpenRepositoryError Error)
-    TryOpen (string path) {
+  public static (Repository Repository, OpenRepositoryError Error) TryOpen (
+    string path
+  ) {
     string? full = PathRules.TryGetFullPath (path);
 
     if (full is null) {
@@ -50,12 +51,12 @@ public readonly struct Repository {
     }
 
     var temp_error = CreateDirectory (Path.Join (full, TempDirectoryName));
+    bool temp_ready = temp_error is OpenRepositoryError.None;
 
-    if (temp_error is not OpenRepositoryError.None) {
-      return (default, temp_error);
-    }
-
-    return (new (full), OpenRepositoryError.None);
+    return temp_ready switch {
+      true => (new (full), OpenRepositoryError.None),
+      false => (default, temp_error),
+    };
   }
 
   public CreateSliceResult CreateSlice (string identity) {
@@ -98,7 +99,10 @@ public readonly struct Repository {
     => this.ReadMeta (id, large_file: true);
 
   public AppendSliceError Append (
-    SliceId id, string identity, ReadOnlySpan<byte> content) {
+    SliceId id,
+    string identity,
+    ReadOnlySpan<byte> content
+  ) {
     if (!id.IsValid) {
       return AppendSliceError.InvalidUuid;
     }
@@ -128,9 +132,7 @@ public readonly struct Repository {
         return AppendSliceError.LockTimeout;
       case LockError.LockDirectoryNotFound:
         return AppendSliceError.LockDirectoryNotFound;
-      case LockError.IoFailure:
-        return AppendSliceError.IoFailure;
-      case LockError.InvalidPath:
+      case LockError.IoFailure or LockError.InvalidPath:
         return AppendSliceError.IoFailure;
       default:
         return (AppendSliceError)(-1);
@@ -166,7 +168,8 @@ public readonly struct Repository {
     if (read_error is not ReadSliceError.None) {
       return read_error switch {
         ReadSliceError.None => AppendSliceError.None,
-        ReadSliceError.RepositoryNotFound => AppendSliceError.RepositoryNotFound,
+        ReadSliceError.RepositoryNotFound =>
+          AppendSliceError.RepositoryNotFound,
         ReadSliceError.InvalidUuid => AppendSliceError.InvalidUuid,
         ReadSliceError.SliceNotFound => AppendSliceError.SliceNotFound,
         ReadSliceError.IdentitiesMissing => AppendSliceError.IdentitiesMissing,
@@ -241,9 +244,7 @@ public readonly struct Repository {
         break;
       case TempError.TempDirectoryNotFound:
         return AppendSliceError.TempDirectoryNotFound;
-      case TempError.IoFailure:
-        return AppendSliceError.IoFailure;
-      case TempError.InvalidPath:
+      case TempError.IoFailure or TempError.InvalidPath:
         return AppendSliceError.IoFailure;
       default:
         return (AppendSliceError)(-1);
@@ -304,17 +305,18 @@ public readonly struct Repository {
       uint position = length;
 
       bool all_done = Atomic.TryWrite (
-          handle,
-          SliceAppendText.Separator,
-          ref position
-        )
+        handle,
+        SliceAppendText.Separator,
+        ref position
+      )
         && Atomic.TryWrite (handle, content, ref position)
-        && Atomic.TryWrite (handle, suffix[..suffix_length], ref position)
-        && Atomic.TryFlush (handle);
+        && Atomic.TryWrite (handle, suffix[..suffix_length], ref position);
 
       if (!all_done) {
         return AppendSliceError.IoFailure;
       }
+
+      RandomAccess.FlushToDisk (handle);
     }
 
     switch (target.Commit (temp_path, overwrite: true)) {
@@ -322,7 +324,7 @@ public readonly struct Repository {
         return AppendSliceError.None;
 
       case CommitError.AlreadyExists or CommitError.IoFailure:
-        Atomic.DeleteTemp (temp_path);
+        File.Delete (temp_path);
         return AppendSliceError.IoFailure;
       case CommitError.InvalidPath:
         return AppendSliceError.IoFailure;
@@ -357,9 +359,7 @@ public readonly struct Repository {
         return ArchiveSliceError.LockTimeout;
       case LockError.LockDirectoryNotFound:
         return ArchiveSliceError.LockDirectoryNotFound;
-      case LockError.IoFailure:
-        return ArchiveSliceError.IoFailure;
-      case LockError.InvalidPath:
+      case LockError.IoFailure or LockError.InvalidPath:
         return ArchiveSliceError.IoFailure;
       default:
         return (ArchiveSliceError)(-1);
@@ -430,7 +430,10 @@ public readonly struct Repository {
 
       var meta = validation.Meta;
       ArchivedSliceMeta archived_meta = new (
-        id, meta.Identity, meta.Created, Timestamp.Now ()
+        id,
+        meta.Identity,
+        meta.Created,
+        Timestamp.Now ()
       );
       Span<byte> header = stackalloc byte[HeaderBufferSize];
       int header_length = archived_meta.TryFormatTo (header);
@@ -495,19 +498,20 @@ public readonly struct Repository {
           handle,
           buffer,
           ref position
-        )
-        && Atomic.TryFlush (handle);
+        );
 
       if (!all_done) {
         return ArchiveSliceError.IoFailure;
       }
+
+      RandomAccess.FlushToDisk (handle);
     }
 
     switch (target.Commit (temp_path, overwrite: true)) {
       case CommitError.None:
         return ArchiveSliceError.None;
       case CommitError.AlreadyExists or CommitError.IoFailure:
-        Atomic.DeleteTemp (temp_path);
+        File.Delete (temp_path);
         return ArchiveSliceError.IoFailure;
       case CommitError.InvalidPath:
         return ArchiveSliceError.IoFailure;
@@ -519,7 +523,9 @@ public readonly struct Repository {
   public override string ToString () => this.Root;
 
   private CreateSliceResult CreateAppendSlice (
-    string identity, SliceAppend append) {
+    string identity,
+    SliceAppend append
+  ) {
     var validation = this.ValidateNewSlice (identity);
 
     if (validation is not CreateSliceError.None) {
@@ -545,8 +551,7 @@ public readonly struct Repository {
       },
     };
 
-  private CreateSliceResult WriteNewSlice (
-    SliceMeta meta, SliceStyle style) {
+  private CreateSliceResult WriteNewSlice (SliceMeta meta, SliceStyle style) {
     var id = meta.Id;
     var directory_error = CreateDirectory (this.GetSliceDirectory (id));
 
@@ -592,26 +597,27 @@ public readonly struct Repository {
       }
 
       bool all_done = Atomic.TryWrite (
-          handle,
-          header[..header_length],
-          ref position
-        )
-        && Atomic.TryWrite (handle, "---"u8, ref position)
-        && Atomic.TryFlush (handle);
+        handle,
+        header[..header_length],
+        ref position
+      )
+        && Atomic.TryWrite (handle, "---"u8, ref position);
 
       if (!all_done) {
         return new (CreateSliceError.IoFailure);
       }
+
+      RandomAccess.FlushToDisk (handle);
     }
 
     switch (target.Commit (temp_path, overwrite: false)) {
       case CommitError.None:
         break;
       case CommitError.AlreadyExists:
-        Atomic.DeleteTemp (temp_path);
+        File.Delete (temp_path);
         return new (CreateSliceError.SliceAlreadyExists);
       case CommitError.IoFailure:
-        Atomic.DeleteTemp (temp_path);
+        File.Delete (temp_path);
         return new (CreateSliceError.IoFailure);
       case CommitError.InvalidPath:
         return new (CreateSliceError.IoFailure);
@@ -628,17 +634,13 @@ public readonly struct Repository {
   }
 
   private IdentityLookupError LookupIdentity (string identity) {
-    string identities = Path.Join (this.Root, IdentitiesDirectoryName);
+    string id_dir = Path.Join (this.Root, IdentitiesDirectoryName);
 
     try {
-      foreach (string directory in Directory.EnumerateDirectories (
-        identities
-      )) {
+      foreach (string directory in Directory.EnumerateDirectories (id_dir)) {
         string name = Path.GetFileName (directory);
 
-        if (string.Equals (
-          name, identity, StringComparison.Ordinal
-        )) {
+        if (string.Equals (name, identity, StringComparison.Ordinal)) {
           return IdentityLookupError.None;
         }
       }
@@ -708,7 +710,9 @@ public readonly struct Repository {
   }
 
   private (ReadSliceResult Result, SliceStyle Style) ValidateFrontMatter (
-    SliceFrontMatterFields fields, SliceId id) {
+    SliceFrontMatterFields fields,
+    SliceId id
+  ) {
     var (style, field_error) = fields.Validate ();
 
     if (field_error is not ReadSliceError.None) {
@@ -729,19 +733,24 @@ public readonly struct Repository {
     }
 
     return style switch {
-      SliceStyle.Archived => (new (new ArchivedSliceMeta (
-        id,
-        fields.Identity,
-        fields.Created,
-        fields.Archived
-      )), style),
-      SliceStyle.Default or SliceStyle.Append => (new (new SliceMeta (
-        id,
-        fields.Identity,
-        fields.Created,
-        fields.Append
-      )), style),
-      _ => (new ((ReadSliceError)(-1)), default),
+      SliceStyle.Archived => (
+        new ReadSliceResult (
+          new ArchivedSliceMeta (
+            id,
+            fields.Identity,
+            fields.Created,
+            fields.Archived
+          )
+        ),
+        style
+      ),
+      SliceStyle.Default or SliceStyle.Append => (
+        new ReadSliceResult (
+          new SliceMeta (id, fields.Identity, fields.Created, fields.Append)
+        ),
+        style
+      ),
+      _ => (new ReadSliceResult ((ReadSliceError)(-1)), default),
     };
   }
 
@@ -760,7 +769,10 @@ public readonly struct Repository {
     ".md".CopyTo (file_name[34..]);
 
     return Path.Join (
-      this.Root.AsSpan (), SourceDirectoryName, chars[..2], file_name
+      this.Root.AsSpan (),
+      SourceDirectoryName,
+      chars[..2],
+      file_name
     );
   }
 

@@ -13,10 +13,14 @@ practices, see [type design](../practice/csharp/type-design.md),
 C# source lines must not exceed 80 columns. The formatter does not enforce
 this limit.
 
-Put a space before method-call and method-declaration parentheses. When an
-argument or parameter list breaks after the opening parenthesis, put the
-closing parenthesis on its own line. This applies to calls, `new`, lambdas,
-nested calls, collection expressions, and generic argument lists:
+Put a space before method-call and method-declaration parentheses. Keep a
+parameter or argument list on one line when it fits within 80 columns. When
+it does not fit, expand it completely: every parameter or argument goes on
+its own line, never two on one line and never only part of the list. This
+applies to every list — method declarations, calls, constructor calls,
+`new`, lambdas, nested calls, collection expressions, and generic argument
+lists. When a list breaks after the opening parenthesis, put the closing
+parenthesis on its own line:
 
 ```csharp
 public void Create (
@@ -36,15 +40,58 @@ var handle = File.OpenHandle (
 );
 ```
 
+Do not leave closing brackets ragged or hard to pair with their opening
+bracket. Every multi-line bracketed construct — parameter and argument
+lists, grouping parentheses, list and pattern brackets such as `[]`, nested
+calls — follows the same shape: the closing `)` or `]` starts its own line,
+never attached to the last element or operator. Do not write `]) {` or
+`&& x) {`, with the closing bracket crammed against what precedes it. Do
+not write:
+
+```csharp
+if (count > 0 && Matches (
+  buffer,
+  pattern)) {
+  Consume (buffer);
+}
+```
+
+Write:
+
+```csharp
+bool matched = Matches (
+  buffer,
+  pattern
+);
+
+if (count > 0 && matched) {
+  Consume (buffer);
+}
+```
+
 ## Method declarations
 
 Keep a method's modifiers, return type, and method name on one line, up to
-the opening parenthesis. Only the parameter list may wrap.
+the opening parenthesis. Only the parameter list may wrap. The header —
+scope, return type, and method name — stays on one line even when the
+parameter list wraps; never split it around the parameter list.
 
 ```csharp
 using Outcome = Some.Namespace.LongOutcomeType;
 
 public Outcome Compute (
+  string title,
+  string identity
+) {
+```
+
+Do not split the header like this:
+
+```csharp
+private static (
+  string path,
+  int limit
+) Compute (
   string title,
   string identity
 ) {
@@ -122,12 +169,43 @@ string owner = exists switch {
 };
 ```
 
+Keep early-exit guards as `if` statements: an `if` that returns an error
+before the rest of the method runs is a guard, not a conditional value.
+When the tail of a method chooses between return values, such as a final
+`if (cond) return X;` followed by `return Y;`, or a chain of early returns
+that all end in a final `return`, write it as a `switch` expression or
+`switch` statement instead of stacked `if`/`return` statements.
+
+```csharp
+public string Describe (int count) {
+  if (count is 0) {
+    return "empty";
+  }
+
+  return "filled";
+}
+```
+
+Write:
+
+```csharp
+public string Describe (int count) => count switch {
+  0 => "empty",
+  _ => "filled",
+};
+```
+
+When a method body is a single `return` — a plain value, a `switch`
+expression, or a conditional return — use an expression body (`=> ...`).
+
 ## Complex conditions
 
-When an `if` condition has many sub-conditions or is long, assign it to a
-clearly named `bool` variable first, then test the variable. Prefer
-`if (!all_done)` or `if (all_done)` over a long condition chain repeated
-inside the `if`.
+An `if` header and its condition must stay on one line, within 80 columns.
+Never wrap an `if` condition across lines. When a condition does not fit on
+one line, assign it to a clearly named `bool` variable first, then test the
+variable: prefer `if (!all_done)` or `if (all_done)` over a long condition
+chain inside the `if`. A condition that fits on one line may keep several
+`&&` or `||` operators inline.
 
 ```csharp
 bool all_done = TryWrite (handle, header, ref position)
@@ -138,6 +216,11 @@ if (!all_done) {
   return Error.IoFailure;
 }
 ```
+
+In a boolean expression that spans lines, every `&&` and `||` starts a new
+line (leading operator). Never leave an operator at the end of a line or
+inline between operands. A boolean expression that fits on one line is not
+subject to this rule.
 
 ## Using statements
 

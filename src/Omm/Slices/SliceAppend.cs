@@ -71,7 +71,10 @@ public static class SliceAppendText {
         }
 
         "\n\n> "u8.CopyTo (destination);
-        int timestamp_length = Timestamp.TryFormatTo (timestamp, destination[4..]);
+        int timestamp_length = Timestamp.TryFormatTo (
+          timestamp,
+          destination[4..]
+        );
 
         if (timestamp_length is 0) {
           return 0;

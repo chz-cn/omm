@@ -43,21 +43,22 @@ public readonly struct SliceFrontMatterFields () {
       return (default, ReadSliceError.IdentityInvalid);
     }
 
-    if (has_archived) {
-      return (SliceStyle.Archived, ReadSliceError.None);
-    }
-
-    return has_append switch {
-      true => (SliceStyle.Append, ReadSliceError.None),
-      false => (SliceStyle.Default, ReadSliceError.None),
+    return has_archived switch {
+      true => (SliceStyle.Archived, ReadSliceError.None),
+      false => has_append switch {
+        true => (SliceStyle.Append, ReadSliceError.None),
+        false => (SliceStyle.Default, ReadSliceError.None),
+      },
     };
   }
 
   public static bool IsValidIdentity (string identity) {
-    if (string.IsNullOrEmpty (identity)
+    bool invalid_identity = string.IsNullOrEmpty (identity)
       || identity.Length > MaxIdentityLength
       || identity is "."
-      || identity.Contains ("..", StringComparison.Ordinal)) {
+      || identity.Contains ("..", StringComparison.Ordinal);
+
+    if (invalid_identity) {
       return false;
     }
 
@@ -81,14 +82,19 @@ public readonly struct SliceFrontMatterFields () {
 
     for (int index = 0; index < identity.Length; index += 1) {
       byte current = identity[index];
+      bool invalid_char = current is not (
+        (>= (byte)'a' and <= (byte)'z') or (byte)'-' or (byte)'.'
+      );
 
-      if (current is not ((>= (byte)'a' and <= (byte)'z')
-        or (byte)'-' or (byte)'.')) {
+      if (invalid_char) {
         return false;
       }
 
-      if (current is (byte)'.' && index > 0
-        && identity[index - 1] is (byte)'.') {
+      bool repeated_dot = current is (byte)'.'
+        && index > 0
+        && identity[index - 1] is (byte)'.';
+
+      if (repeated_dot) {
         return false;
       }
     }
@@ -183,7 +189,10 @@ public readonly struct SliceFrontMatterLayout {
   }
 
   private static void AddLine (
-    LineRange line, Span<LineRange> lines, ref int count) {
+    LineRange line,
+    Span<LineRange> lines,
+    ref int count
+  ) {
     if (line.IsEmpty) {
       return;
     }
@@ -197,41 +206,39 @@ public static partial class SliceFrontMatter {
   private const int ReadBufferSize = 4096;
   private const long LargeFileLimit = 2 * 1024 * 1024;
 
-  public static SliceFrontMatterLayout ReadFileLayout (
-    SafeFileHandle handle) {
+  public static SliceFrontMatterLayout ReadFileLayout (SafeFileHandle handle) {
     Span<byte> buffer = stackalloc byte[ReadBufferSize];
 
     return ReadFileLayout (handle, buffer);
   }
 
   public static SliceFrontMatterLayout ReadFileLayout (
-    SafeFileHandle handle, Span<byte> buffer)
-    => ReadFileLayoutCore (handle, buffer, false);
+    SafeFileHandle handle,
+    Span<byte> buffer
+  ) => ReadFileLayoutCore (handle, buffer, false);
 
   public static SliceFrontMatterLayout ReadLargeFileLayout (
-    SafeFileHandle handle) {
+    SafeFileHandle handle
+  ) {
     Span<byte> buffer = stackalloc byte[ReadBufferSize];
 
     return ReadLargeFileLayout (handle, buffer);
   }
 
   public static SliceFrontMatterLayout ReadLargeFileLayout (
-    SafeFileHandle handle, Span<byte> buffer)
-    => ReadFileLayoutCore (handle, buffer, true);
+    SafeFileHandle handle,
+    Span<byte> buffer
+  ) => ReadFileLayoutCore (handle, buffer, true);
 
   private static SliceFrontMatterLayout ReadFileLayoutCore (
-    SafeFileHandle handle, Span<byte> buffer, bool allow_large_file) {
-    long file_len = RandomAccess.GetLength (handle);
-
-    if (file_len is 0) {
-      return new (ReadSliceError.FrontMatterMissing);
-    }
-
-    if (file_len > uint.MaxValue
-      || (!allow_large_file && file_len > LargeFileLimit)) {
-      return new (ReadSliceError.FileTooLarge);
-    }
-
-    return ReadFrontMatter (handle, buffer);
-  }
+    SafeFileHandle handle,
+    Span<byte> buffer,
+    bool allow_large_file
+  ) => RandomAccess.GetLength (handle) switch {
+    0 => new SliceFrontMatterLayout (ReadSliceError.FrontMatterMissing),
+    > uint.MaxValue => new SliceFrontMatterLayout (ReadSliceError.FileTooLarge),
+    > LargeFileLimit when !allow_large_file
+      => new SliceFrontMatterLayout (ReadSliceError.FileTooLarge),
+    _ => ReadFrontMatter (handle, buffer),
+  };
 }

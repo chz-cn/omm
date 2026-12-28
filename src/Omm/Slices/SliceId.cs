@@ -37,10 +37,12 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
       return default;
     }
 
-    if (text[8] is not Hyphen
+    bool invalid_hyphens = text[8] is not Hyphen
       || text[13] is not Hyphen
       || text[18] is not Hyphen
-      || text[23] is not Hyphen) {
+      || text[23] is not Hyphen;
+
+    if (invalid_hyphens) {
       return default;
     }
 
@@ -68,10 +70,11 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
     }
 
     var mask = c >>> 6;
-    var nib = Vector256.Add (
+    var nib_sum = Vector256.Add (
       (mask << 3) + mask,
       c & Vector256.Create ((byte)0x0F)
-    ).AsUInt16 ();
+    );
+    var nib = nib_sum.AsUInt16 ();
 
     var lo = nib & Vector256.Create ((ushort)0x00FF);
     var hi = nib >>> 8;
@@ -97,25 +100,29 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
     }
 
     var file_name = Path.GetFileName (path);
+    bool invalid_file_name = file_name.Length is not 37
+      || !IsHexDigit (file_name[0])
+      || !IsHexDigit (file_name[1])
+      || file_name[34] is not '.'
+      || file_name[35] is not 'm'
+      || file_name[36] is not 'd';
 
-    if (file_name.Length is not 37 || file_name is not [
-        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
-        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
-        .., '.', 'm', 'd',
-      ]) {
+    if (invalid_file_name) {
       return default;
     }
 
     var directory = Path.GetDirectoryName (path);
     var bucket = Path.GetFileName (directory);
-    if (bucket is not [
-        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
-        (>= '0' and <= '9') or (>= 'a' and <= 'f'),
-      ]) {
+    bool invalid_bucket = bucket.Length is not 2
+      || !IsHexDigit (bucket[0])
+      || !IsHexDigit (bucket[1]);
+
+    if (invalid_bucket) {
       return default;
     }
 
     var parent = Path.GetFileName (Path.GetDirectoryName (directory));
+
     if (parent is not "src") {
       return default;
     }
@@ -138,6 +145,9 @@ public readonly struct SliceId (ulong high, ulong low) : IEquatable<SliceId> {
     Vector256.Narrow (lo, hi).StoreUnsafe (ref id[4]);
 
     return TryParse (id);
+
+    static bool IsHexDigit (char value)
+      => value is (>= '0' and <= '9') or (>= 'a' and <= 'f');
   }
 
   public bool TryFormat (Span<char> destination) {

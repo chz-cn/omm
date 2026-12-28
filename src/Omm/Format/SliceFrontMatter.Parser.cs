@@ -16,7 +16,8 @@ public static partial class SliceFrontMatter {
   private const int MaxKeyLength = 8;
 
   private static SliceFrontMatterLayout ReadFrontMatter (
-    SafeFileHandle handle, Span<byte> buffer
+    SafeFileHandle handle,
+    Span<byte> buffer
   ) {
     Span<byte> key_buffer = stackalloc byte[MaxKeyLength];
     Span<byte> value_buffer = stackalloc byte[
@@ -95,9 +96,7 @@ file struct FieldsBuilder {
     this._archived_line = default;
   }
 
-  public bool TrySelectField (
-    StandardField field, out ReadSliceError error
-  ) {
+  public bool TrySelectField (StandardField field, out ReadSliceError error) {
     error = ReadSliceError.None;
     uint bit = GetFieldBit (field);
 
@@ -110,10 +109,12 @@ file struct FieldsBuilder {
       return false;
     }
 
-    if ((field is StandardField.Append
-        && (this._seen & ArchivedBit) != 0)
-      || (field is StandardField.Archived
-        && (this._seen & AppendBit) != 0)) {
+    bool conflicts_with_append = field is StandardField.Append
+      && (this._seen & ArchivedBit) != 0;
+    bool conflicts_with_archived = field is StandardField.Archived
+      && (this._seen & AppendBit) != 0;
+
+    if (conflicts_with_append || conflicts_with_archived) {
       error = ReadSliceError.ArchivedAppendPresent;
       return false;
     }
@@ -143,7 +144,7 @@ file struct FieldsBuilder {
     this._archived_line = line;
   }
 
-  public bool TryValidateRequired (out ReadSliceError error) {
+  public readonly bool TryValidateRequired (out ReadSliceError error) {
     if (this._identity.Length is 0 || !this._has_created) {
       error = ReadSliceError.FrontMatterMissing;
       return false;
@@ -154,7 +155,8 @@ file struct FieldsBuilder {
   }
 
   public SliceFrontMatterLayout ToLayout (
-    uint body_start, uint content_end
+    uint body_start,
+    uint content_end
   ) => new (body_start, content_end) {
     Fields = new SliceFrontMatterFields {
       Identity = this._identity,
@@ -221,9 +223,11 @@ file ref struct Parser {
   public readonly ParserStatus Status => this._status;
 
   public void Feed (ReadOnlySpan<byte> bytes) {
-    for (int index = 0;
-      index < bytes.Length && this._status is ParserStatus.NeedMore;
-      index += 1) {
+    for (int index = 0; index < bytes.Length; index += 1) {
+      if (this._status is not ParserStatus.NeedMore) {
+        break;
+      }
+
       this.ProcessByte (bytes[index]);
 
       if (this._status is ParserStatus.NeedMore) {
@@ -255,44 +259,29 @@ file ref struct Parser {
     this.Fail (ReadSliceError.FrontMatterMissing);
   }
 
-  public SliceFrontMatterLayout ToLayout () {
-    if (this._status is not ParserStatus.Closed) {
-      return new SliceFrontMatterLayout (
-        (this._status is ParserStatus.Error) switch {
-          true => this._error,
-          false => ReadSliceError.FrontMatterMissing,
-        }
-      );
-    }
+  public SliceFrontMatterLayout ToLayout ()
+    => this._status switch {
+      ParserStatus.Closed => this._fields.ToLayout (
+        this._body_start,
+        this._content_end
+      ),
+      ParserStatus.Error => new SliceFrontMatterLayout (this._error),
+      ParserStatus.NeedMore =>
+        new SliceFrontMatterLayout (ReadSliceError.FrontMatterMissing),
+      _ => new SliceFrontMatterLayout ((ReadSliceError)(-1)),
+    };
 
-    return this._fields.ToLayout (
-      this._body_start, this._content_end
-    );
-  }
-
-  private static StandardField ClassifyKey (KeyParser key) {
-    if (!key.TryGetKey (out var text)) {
-      return default;
-    }
-
-    if (text.SequenceEqual (IdentityKeyText)) {
-      return StandardField.Identity;
-    }
-
-    if (text.SequenceEqual (CreatedKeyText)) {
-      return StandardField.Created;
-    }
-
-    if (text.SequenceEqual (AppendKeyText)) {
-      return StandardField.Append;
-    }
-
-    if (text.SequenceEqual (ArchivedKeyText)) {
-      return StandardField.Archived;
-    }
-
-    return default;
-  }
+  private static StandardField ClassifyKey (KeyParser key)
+    => key.TryGetKey (out var text) switch {
+      false => default,
+      true => text.Length switch {
+        6 when text.SequenceEqual (AppendKeyText) => StandardField.Append,
+        7 when text.SequenceEqual (CreatedKeyText) => StandardField.Created,
+        8 when text.SequenceEqual (IdentityKeyText) => StandardField.Identity,
+        8 when text.SequenceEqual (ArchivedKeyText) => StandardField.Archived,
+        _ => default,
+      },
+    };
 
   private static ReadSliceError InvalidFieldError (
     StandardField field
@@ -305,7 +294,8 @@ file ref struct Parser {
   };
 
   private static ReadSliceError ParseIdentity (
-    ValueParser value, out string identity
+    ValueParser value,
+    out string identity
   ) {
     identity = "";
     var text = value.Value;
@@ -327,7 +317,9 @@ file ref struct Parser {
   }
 
   private static ReadSliceError ParseTimestamp (
-    ValueParser value, bool is_archived, out DateTime timestamp
+    ValueParser value,
+    bool is_archived,
+    out DateTime timestamp
   ) {
     timestamp = default;
     var text = value.Value;
@@ -352,7 +344,8 @@ file ref struct Parser {
   }
 
   private static ReadSliceError ParseAppend (
-    ValueParser value, out SliceAppend append
+    ValueParser value,
+    out SliceAppend append
   ) {
     append = default;
 
@@ -369,51 +362,49 @@ file ref struct Parser {
   }
 
   private ReadSliceError FinishField (StandardField field) {
-    var line = this._tracker.LineRange (
-      this._tracker.Position + 1
-    );
+    var line = this._tracker.LineRange (this._tracker.Position + 1);
 
     switch (field) {
-      case StandardField.Identity: {
-          var error = ParseIdentity (this._value, out string identity);
+      case StandardField.Identity:
+        var identity_error = ParseIdentity (this._value, out string identity);
 
-          if (error is ReadSliceError.None) {
-            this._fields.SetIdentity (identity, line);
-          }
-
-          return error;
+        if (identity_error is ReadSliceError.None) {
+          this._fields.SetIdentity (identity, line);
         }
-      case StandardField.Created: {
-          var error = ParseTimestamp (
-            this._value, is_archived: false, out var created
-          );
 
-          if (error is ReadSliceError.None) {
-            this._fields.SetCreated (created, line);
-          }
+        return identity_error;
+      case StandardField.Created:
+        var created_error = ParseTimestamp (
+          this._value,
+          is_archived: false,
+          out var created
+        );
 
-          return error;
+        if (created_error is ReadSliceError.None) {
+          this._fields.SetCreated (created, line);
         }
-      case StandardField.Archived: {
-          var error = ParseTimestamp (
-            this._value, is_archived: true, out var archived
-          );
 
-          if (error is ReadSliceError.None) {
-            this._fields.SetArchived (archived, line);
-          }
+        return created_error;
+      case StandardField.Archived:
+        var archived_error = ParseTimestamp (
+          this._value,
+          is_archived: true,
+          out var archived
+        );
 
-          return error;
+        if (archived_error is ReadSliceError.None) {
+          this._fields.SetArchived (archived, line);
         }
-      case StandardField.Append: {
-          var error = ParseAppend (this._value, out var append);
 
-          if (error is ReadSliceError.None) {
-            this._fields.SetAppend (append, line);
-          }
+        return archived_error;
+      case StandardField.Append:
+        var append_error = ParseAppend (this._value, out var append);
 
-          return error;
+        if (append_error is ReadSliceError.None) {
+          this._fields.SetAppend (append, line);
         }
+
+        return append_error;
       default:
         return (ReadSliceError)(-1);
     }
