@@ -18,7 +18,7 @@ using Dict = System.Collections.Frozen.FrozenDictionary<string, string>;
 namespace Omm.Storage;
 
 /// <summary>Reports the outcome of generating a slice link.</summary>
-public enum GenerateLinkError {
+public enum GenerateLinkError : sbyte {
   /// <summary>The link was generated.</summary>
   None = 1,
   /// <summary>The repository identifier is not valid.</summary>
@@ -28,7 +28,7 @@ public enum GenerateLinkError {
 }
 
 /// <summary>Reports the outcome of reading a repository map.</summary>
-public enum ReadMapError {
+public enum ReadMapError : sbyte {
   /// <summary>The map was read.</summary>
   None = 1,
   /// <summary>The repository root could not be found.</summary>

@@ -4,15 +4,15 @@
 namespace Omm.Yaml;
 
 /// <summary>Describes the result of feeding one byte to the decoder.</summary>
-public enum Utf8FeedStatus {
+public enum Utf8FeedStatus : sbyte {
   /// <summary>The byte completed a single-byte ASCII character.</summary>
-  Ascii = 0,
+  Ascii = 1,
   /// <summary>The byte completed a multi-byte Unicode code point.</summary>
-  Codepoint = 1,
+  Codepoint = 2,
   /// <summary>The byte started or continued an incomplete sequence.</summary>
-  NeedMore = 2,
+  NeedMore = 3,
   /// <summary>The byte is not valid at this position.</summary>
-  Invalid = 3,
+  Invalid = 4,
 }
 
 /// <summary>Incrementally decodes UTF-8 bytes into code points.</summary>

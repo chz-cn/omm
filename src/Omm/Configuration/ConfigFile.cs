@@ -147,160 +147,160 @@ public static class ConfigFile {
       false => (path, CreateSliceError.None),
     };
   }
+}
 
-  private ref struct ConfigParser {
-    private Utf8Decoder _decoder;
-    private KeyParser _key;
-    private ValueParser _value;
-    private bool _in_value;
-    private bool _is_append;
-    private bool _append_seen;
-    private SliceAppend _append;
-    private CreateSliceError _error;
+file ref struct ConfigParser {
+  private Utf8Decoder _decoder;
+  private KeyParser _key;
+  private ValueParser _value;
+  private bool _in_value;
+  private bool _is_append;
+  private bool _append_seen;
+  private SliceAppend _append;
+  private CreateSliceError _error;
 
-    public ConfigParser (Span<byte> key_buffer, Span<byte> value_buffer) {
-      this._decoder = default;
-      this._key = new (key_buffer);
-      this._value = new (value_buffer);
-      this._in_value = false;
-      this._is_append = false;
-      this._append_seen = false;
-      this._append = default;
-      this._error = CreateSliceError.None;
-    }
+  public ConfigParser (Span<byte> key_buffer, Span<byte> value_buffer) {
+    this._decoder = default;
+    this._key = new (key_buffer);
+    this._value = new (value_buffer);
+    this._in_value = false;
+    this._is_append = false;
+    this._append_seen = false;
+    this._append = default;
+    this._error = CreateSliceError.None;
+  }
 
-    public readonly SliceAppend Append => this._append;
+  public readonly SliceAppend Append => this._append;
 
-    public readonly CreateSliceError Error => this._error;
+  public readonly CreateSliceError Error => this._error;
 
-    public void Feed (ReadOnlySpan<byte> bytes) {
-      for (int index = 0; index < bytes.Length; index += 1) {
-        if (this._error is not CreateSliceError.None) {
-          break;
-        }
-
-        this.ProcessByte (bytes[index]);
-      }
-    }
-
-    public CreateSliceError Finish () {
+  public void Feed (ReadOnlySpan<byte> bytes) {
+    for (int index = 0; index < bytes.Length; index += 1) {
       if (this._error is not CreateSliceError.None) {
-        return this._error;
+        break;
       }
 
-      if (this._decoder.IsPending) {
-        this.Fail ();
-        return this._error;
-      }
+      this.ProcessByte (bytes[index]);
+    }
+  }
 
-      if (this._in_value) {
-        this.ProcessValueUnit ('\n');
-      }
-      else {
-        this.ProcessKeyUnit ('\n');
-      }
-
+  public CreateSliceError Finish () {
+    if (this._error is not CreateSliceError.None) {
       return this._error;
     }
 
-    private void ProcessByte (byte value) {
-      switch (this._decoder.Feed (value, out int unit)) {
-        case Utf8FeedStatus.Ascii:
-          if (value is (byte)'\r') {
+    if (this._decoder.IsPending) {
+      this.Fail ();
+      return this._error;
+    }
+
+    if (this._in_value) {
+      this.ProcessValueUnit ('\n');
+    }
+    else {
+      this.ProcessKeyUnit ('\n');
+    }
+
+    return this._error;
+  }
+
+  private void ProcessByte (byte value) {
+    switch (this._decoder.Feed (value, out int unit)) {
+      case Utf8FeedStatus.Ascii:
+        if (value is (byte)'\r') {
+          this.Fail ();
+          return;
+        }
+
+        this.DispatchUnit (unit);
+        return;
+      case Utf8FeedStatus.Codepoint:
+        this.DispatchUnit (unit);
+        return;
+      case Utf8FeedStatus.NeedMore:
+        return;
+      case Utf8FeedStatus.Invalid:
+        this.Fail ();
+        return;
+      default:
+        this.Fail ();
+        break;
+    }
+  }
+
+  private void DispatchUnit (int unit) {
+    if (this._in_value) {
+      this.ProcessValueUnit (unit);
+      return;
+    }
+
+    this.ProcessKeyUnit (unit);
+  }
+
+  private void ProcessKeyUnit (int unit) {
+    switch (this._key.Feed (unit)) {
+      case KeyFeedOutcome.Continue:
+        return;
+      case KeyFeedOutcome.Complete:
+        bool is_append = this._key.TryGetKey (out var key)
+          && key.SequenceEqual ("append"u8);
+
+        if (is_append) {
+          if (this._append_seen) {
             this.Fail ();
             return;
           }
 
-          this.DispatchUnit (unit);
-          return;
-        case Utf8FeedStatus.Codepoint:
-          this.DispatchUnit (unit);
-          return;
-        case Utf8FeedStatus.NeedMore:
-          return;
-        case Utf8FeedStatus.Invalid:
-          this.Fail ();
-          return;
-        default:
-          this.Fail ();
-          break;
-      }
-    }
+          this._append_seen = true;
+        }
 
-    private void DispatchUnit (int unit) {
-      if (this._in_value) {
+        this._is_append = is_append;
+        this._value.Reset ();
+        this._in_value = true;
         this.ProcessValueUnit (unit);
         return;
-      }
+      case KeyFeedOutcome.BlankLine:
+        this.EndLine ();
+        return;
+      case KeyFeedOutcome.Malformed:
+        this.Fail ();
+        return;
+      default:
+        this.Fail ();
+        break;
+    }
+  }
 
-      this.ProcessKeyUnit (unit);
+  private void ProcessValueUnit (int unit) {
+    if (!this._value.Feed (unit)) {
+      return;
     }
 
-    private void ProcessKeyUnit (int unit) {
-      switch (this._key.Feed (unit)) {
-        case KeyFeedOutcome.Continue:
-          return;
-        case KeyFeedOutcome.Complete:
-          bool is_append = this._key.TryGetKey (out var key)
-            && key.SequenceEqual ("append"u8);
-
-          if (is_append) {
-            if (this._append_seen) {
-              this.Fail ();
-              return;
-            }
-
-            this._append_seen = true;
-          }
-
-          this._is_append = is_append;
-          this._value.Reset ();
-          this._in_value = true;
-          this.ProcessValueUnit (unit);
-          return;
-        case KeyFeedOutcome.BlankLine:
-          this.EndLine ();
-          return;
-        case KeyFeedOutcome.Malformed:
-          this.Fail ();
-          return;
-        default:
-          this.Fail ();
-          break;
-      }
-    }
-
-    private void ProcessValueUnit (int unit) {
-      if (!this._value.Feed (unit)) {
+    if (this._is_append) {
+      if (this._value.IsOverflowed) {
+        this.Fail ();
         return;
       }
 
-      if (this._is_append) {
-        if (this._value.IsOverflowed) {
-          this.Fail ();
-          return;
-        }
+      var append = SliceAppendText.TryParse (this._value.Value);
 
-        var append = SliceAppendText.TryParse (this._value.Value);
-
-        if (append is 0) {
-          this.Fail ();
-          return;
-        }
-
-        this._append = append;
+      if (append is 0) {
+        this.Fail ();
+        return;
       }
 
-      this.EndLine ();
+      this._append = append;
     }
 
-    private void EndLine () {
-      this._key.Reset ();
-      this._value.Reset ();
-      this._in_value = false;
-      this._is_append = false;
-    }
-
-    private void Fail () => this._error = CreateSliceError.ConfigMalformed;
+    this.EndLine ();
   }
+
+  private void EndLine () {
+    this._key.Reset ();
+    this._value.Reset ();
+    this._in_value = false;
+    this._is_append = false;
+  }
+
+  private void Fail () => this._error = CreateSliceError.ConfigMalformed;
 }

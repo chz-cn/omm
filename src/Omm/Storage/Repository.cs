@@ -20,7 +20,6 @@ public readonly struct Repository {
   private const string SourceDirectoryName = "src";
   private const string LockDirectoryName = "lock";
   private const string TempDirectoryName = "tmp";
-  private const string IdentitiesDirectoryName = "identities";
   private const int HeaderBufferSize = 256;
   private const int IoBufferSize = 64 * 1024;
 
@@ -218,7 +217,7 @@ public readonly struct Repository {
       };
     }
 
-    switch (this.LookupIdentity (identity)) {
+    switch (IdentityLookup.Lookup (this.Root, identity)) {
       case IdentityLookupError.None:
         break;
       case IdentityLookupError.IdentitiesMissing:
@@ -571,7 +570,7 @@ public readonly struct Repository {
   private CreateSliceError ValidateNewSlice (string identity)
     => SliceFrontMatterFields.IsValidIdentity (identity) switch {
       false => CreateSliceError.IdentityInvalid,
-      true => this.LookupIdentity (identity) switch {
+      true => IdentityLookup.Lookup (this.Root, identity) switch {
         IdentityLookupError.None => CreateSliceError.None,
         IdentityLookupError.IdentitiesMissing
           => CreateSliceError.IdentitiesMissing,
@@ -663,40 +662,6 @@ public readonly struct Repository {
     };
   }
 
-  private IdentityLookupError LookupIdentity (string identity) {
-    string id_dir = Path.Join (this.Root, IdentitiesDirectoryName);
-
-    try {
-      foreach (string directory in Directory.EnumerateDirectories (id_dir)) {
-        string name = Path.GetFileName (directory);
-
-        if (string.Equals (name, identity, StringComparison.Ordinal)) {
-          return IdentityLookupError.None;
-        }
-      }
-    }
-    catch (DirectoryNotFoundException) {
-      return IdentityLookupError.IdentitiesMissing;
-    }
-    catch (PathTooLongException) {
-      return IdentityLookupError.IoFailure;
-    }
-    catch (IOException) {
-      return IdentityLookupError.IoFailure;
-    }
-    catch (UnauthorizedAccessException) {
-      return IdentityLookupError.IoFailure;
-    }
-    catch (NotSupportedException) {
-      return IdentityLookupError.IoFailure;
-    }
-    catch (SecurityException) {
-      return IdentityLookupError.IoFailure;
-    }
-
-    return IdentityLookupError.NotDefined;
-  }
-
   private ReadSliceResult ReadMeta (SliceId id, bool large_file) {
     if (!id.IsValid) {
       return new (ReadSliceError.InvalidUuid);
@@ -749,7 +714,7 @@ public readonly struct Repository {
       return (new (field_error), default);
     }
 
-    switch (this.LookupIdentity (fields.Identity)) {
+    switch (IdentityLookup.Lookup (this.Root, fields.Identity)) {
       case IdentityLookupError.None:
         break;
       case IdentityLookupError.IdentitiesMissing:
@@ -841,11 +806,49 @@ public readonly struct Repository {
       return OpenRepositoryError.IoFailure;
     }
   }
+}
 
-  private enum IdentityLookupError {
-    None = 1,
-    NotDefined = 2,
-    IdentitiesMissing = 3,
-    IoFailure = 4,
+file enum IdentityLookupError : sbyte {
+  None = 1,
+  NotDefined = 2,
+  IdentitiesMissing = 3,
+  IoFailure = 4,
+}
+
+file static class IdentityLookup {
+  private const string IdentitiesDirectoryName = "identities";
+
+  public static IdentityLookupError Lookup (string root, string identity) {
+    string id_dir = Path.Join (root, IdentitiesDirectoryName);
+
+    try {
+      foreach (string directory in Directory.EnumerateDirectories (id_dir)) {
+        string name = Path.GetFileName (directory);
+
+        if (string.Equals (name, identity, StringComparison.Ordinal)) {
+          return IdentityLookupError.None;
+        }
+      }
+    }
+    catch (DirectoryNotFoundException) {
+      return IdentityLookupError.IdentitiesMissing;
+    }
+    catch (PathTooLongException) {
+      return IdentityLookupError.IoFailure;
+    }
+    catch (IOException) {
+      return IdentityLookupError.IoFailure;
+    }
+    catch (UnauthorizedAccessException) {
+      return IdentityLookupError.IoFailure;
+    }
+    catch (NotSupportedException) {
+      return IdentityLookupError.IoFailure;
+    }
+    catch (SecurityException) {
+      return IdentityLookupError.IoFailure;
+    }
+
+    return IdentityLookupError.NotDefined;
   }
 }

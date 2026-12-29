@@ -7,15 +7,15 @@ using System.Text;
 namespace Omm.Yaml;
 
 /// <summary>Describes a key parser's state after one input unit.</summary>
-public enum KeyFeedOutcome {
+public enum KeyFeedOutcome : sbyte {
   /// <summary>The key is incomplete and more input is needed.</summary>
-  Continue = 0,
+  Continue = 1,
   /// <summary>The key is complete and its value may follow.</summary>
-  Complete = 1,
+  Complete = 2,
   /// <summary>An empty line was found where a key was expected.</summary>
-  BlankLine = 2,
+  BlankLine = 3,
   /// <summary>The input is not a valid key.</summary>
-  Malformed = 3,
+  Malformed = 4,
 }
 
 /// <summary>Incrementally parses a YAML key up to its mapping colon.</summary>
