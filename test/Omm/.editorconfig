@@ -9,10 +9,3 @@ dotnet_diagnostic.CS1591.severity = none
 
 # All public for test
 dotnet_diagnostic.CA1515.severity = none
-
-# IDE0045: Convert to conditional expression
-# IDE0046: Convert to conditional expression
-# Same reason as the library: a guard clause is more legible than a nested
-# conditional. Keep conditionals to short arms.
-dotnet_diagnostic.IDE0045.severity = none
-dotnet_diagnostic.IDE0046.severity = none
