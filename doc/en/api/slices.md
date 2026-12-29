@@ -1,5 +1,7 @@
 # Slices
 
+English | [中文](../../zh/api/slices.md)
+
 Namespace: `Omm.Slices`.
 
 ## SliceId

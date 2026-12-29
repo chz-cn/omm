@@ -1,5 +1,7 @@
 # API reference
 
+English | [中文](../../zh/api/index.md)
+
 This reference covers every public namespace, type, and member in the
 `Omm` assembly, split into pages by area. For tasks and file formats,
 see [usage](../guide/usage.md); for a tutorial, see

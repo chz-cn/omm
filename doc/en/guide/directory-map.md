@@ -1,5 +1,7 @@
 # Directory map
 
+English | [中文](../../zh/guide/directory-map.md)
+
 This page describes how the repository is laid out.
 
 ## Source
@@ -49,27 +51,40 @@ This page describes how the repository is laid out.
 ## Documentation
 
 - `doc/` holds the authored documentation site sources.
-  - `index.md` is the language landing page; it links English and lists
-    shared format and practice entry points. It does not list every
-    site page.
+  - `index.md` is the language landing page; it links English and
+    Chinese and lists shared format and practice entry points. It does
+    not list every site page.
   - `en/` holds the English site.
     - `en/index.md` is the overview with the guide and API map.
     - `en/guide/start.md` is the end-to-end tutorial.
     - `en/guide/usage.md` covers concepts, formats, and behavior limits.
     - `en/guide/directory-map.md` is this page.
-    - `en/api/index.md` is the hand-written API reference overview; the
-      other `en/api/*.md` pages document the public types by area.
+    - `en/api/` holds the hand-written API reference in eleven pages:
+      `en/api/index.md` is the overview and the other `en/api/*.md`
+      pages document the public types by area.
+  - `zh/` holds the Chinese translation.
+    - `zh/index.md` is the translated overview with the guide and API
+      map.
+    - `zh/guide/start.md` is the translated tutorial.
+    - `zh/guide/usage.md` covers the translated concepts, formats, and
+      behavior limits.
+    - `zh/guide/directory-map.md` is the Chinese version of this page.
+    - `zh/api/` holds the translated API reference in eleven pages:
+      `zh/api/index.md` is the overview and the other `zh/api/*.md`
+      pages document the public types by area.
   - `README.md` holds site maintenance notes for this folder and is not
     published.
   - `format/` holds the documentation, Markdown, README, and C# format
     rules.
   - `practice/` holds implementation practice notes.
-  - `toc.yml` files under `doc/`, `doc/en/`, `doc/en/guide/`,
-    `doc/en/api/`, `doc/format/`, `doc/practice/`, and
-    `doc/practice/csharp/` define site navigation.
+  - `toc.yml` files define site navigation. The root `doc/toc.yml` lists
+    only `format/` and `practice/`; the language trees have their own
+    files under `doc/en/`, `doc/en/guide/`, `doc/en/api/`, `doc/zh/`,
+    `doc/zh/guide/`, and `doc/zh/api/`; the shared trees have files
+    under `doc/format/`, `doc/practice/`, and `doc/practice/csharp/`.
   - `docfx.json` configures the DocFX site; build and preview commands
     are in `doc/README.md`. It does not extract API metadata; the API
-    reference is authored under `doc/en/api/`.
+    reference is authored under `doc/en/api/` and `doc/zh/api/`.
   - `_site/` is generated output and is ignored by git.
 - Every documentation page and `toc.yml` file is authored Markdown or
   YAML; there is no generated API output.

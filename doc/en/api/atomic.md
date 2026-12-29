@@ -1,5 +1,7 @@
 # Atomic
 
+English | [中文](../../zh/api/atomic.md)
+
 Namespace: `Omm.Storage`.
 
 `readonly struct` for atomic file operations on one target path. It has a

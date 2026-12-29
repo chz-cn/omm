@@ -1,5 +1,7 @@
 # Repository
 
+English | [中文](../../zh/api/repository.md)
+
 Namespace: `Omm.Storage`.
 
 `readonly struct` representing an opened repository directory. It has a

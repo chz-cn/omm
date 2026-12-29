@@ -1,5 +1,7 @@
 # Getting started
 
+English | [中文](../../zh/guide/start.md)
+
 This tutorial walks through one repository from an empty directory to an
 archived slice and a link. Omm stores each slice as one Markdown file and
 returns an error enum instead of throwing for expected failures.

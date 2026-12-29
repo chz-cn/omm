@@ -1,5 +1,7 @@
 # Link
 
+English | [中文](../../zh/api/links.md)
+
 Namespace: `Omm.Storage`.
 
 `static class` that builds slice links and reads `omm.map` files from a

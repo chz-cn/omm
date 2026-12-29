@@ -1,5 +1,7 @@
 # Configuration and paths
 
+English | [中文](../../zh/api/configuration-and-paths.md)
+
 Namespaces: `Omm.Configuration` (`ConfigFile`) and `Omm.Paths`
 (`PathRules`).
 

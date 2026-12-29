@@ -11,7 +11,7 @@ API reference, and the contributor rules.
 ## Languages
 
 - [English](en/index.md)
-- Chinese — planned
+- [中文](zh/index.md)
 
 ## Conventions
 

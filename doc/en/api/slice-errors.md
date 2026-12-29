@@ -1,5 +1,7 @@
 # Slice errors
 
+English | [中文](../../zh/api/slice-errors.md)
+
 Namespace: `Omm.Slices`.
 
 ## OpenRepositoryError
