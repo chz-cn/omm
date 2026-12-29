@@ -28,10 +28,12 @@ repository layout.
   boundary catches map failures to error enums. Entry points validate
   paths before calling file-system APIs instead of catching argument
   exceptions.
-- **Error enums.** Most public error enums live in `Slices/Result.cs` and
-  derive from `sbyte`; `GenerateLinkError` and `ReadMapError` live in
-  `Storage/Link.cs`. All start at `None = 1` and leave `0` unused for
-  `default`. Helper types used only in one file use `file` scope.
+- **Enums.** Every public enum, including error, value, and parser-state
+  enums, uses `: sbyte` with explicit member values and leaves `0`
+  unused. Error enums start at `None = 1`. They live in
+  `Slices/Result.cs`, except `GenerateLinkError` and `ReadMapError`,
+  which live in `Storage/Link.cs`. Helper types used only in one file
+  use `file` scope.
 - **Tuple failures.** In `(Value, Error)` returns, the error wins. When
   it is not `None`, the value slot is `null!` for references or `default`
   for values. Exhaustive switches end with an arm returning
@@ -40,10 +42,14 @@ repository layout.
   format front matter into caller buffers; they do not take handles.
 - **Caller-provided buffers.** `Atomic` allocates no scratch buffers;
   `TryCopyRange` takes a caller `Span<byte>`. `Repository` allocates one
-  64 KB heap buffer for file work instead of putting it on the stack.
-- **Size limits.** Ordinary slice operations reject files over 2 MB with
-  `FileTooLarge`; only `ReadSliceMetaLarge` has a large-file path. Files
-  over 4 GB are rejected everywhere. Config files of 2 MB or more return
+  64 KiB heap buffer per file operation instead of putting it on the
+  stack.
+- **Size limits.** Ordinary slice reads and writes reject files over
+  2 MiB with `FileTooLarge`; `ReadSliceMetaLarge` and
+  `SliceFrontMatter.ReadLargeFileLayout` are the large-file paths. Slice
+  files over `uint.MaxValue` bytes (about 4 GiB) still fail with
+  `FileTooLarge` on every slice path. `omm.map` is streamed with 64-bit
+  offsets and has no size limit. Config files of 2 MiB or more return
   `ConfigTooLarge`.
 - **Atomic writes and locks.** `Repository.TryOpen` creates the root,
   `lock/`, and `tmp/` folders. `Atomic` and its lock and temp helpers

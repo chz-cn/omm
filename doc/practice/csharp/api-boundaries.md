@@ -14,17 +14,27 @@ use the narrowest namespace that describes the type's role.
 
 Prefer `public` over `internal`. Use `private` for implementation details
 inside a type. For a helper that serves one file, prefer a `file` top-level
-type (`file class`, `file struct`, `file enum`, `file record`) over a private
-nested type: `file` restricts visibility to the declaring file even when
-another `partial` declaration shares the type, and `file` applies only to
-top-level types, not nested types or members. Reserve `internal` for the rare
-case where multiple types in the assembly need something that cannot be part
-of the public API.
+type (`file class`, `file struct`, `file ref struct`, `file enum`,
+`file record`) over a private nested type or an `internal` type: `file`
+restricts visibility to the declaring file, whereas `internal` exposes the
+helper across the assembly and a private nested type can only be reached as
+a member of its parent. `file` applies only to top-level types, not nested
+types or members. Reserve `internal` for the rare case where multiple
+types in the assembly need something that cannot be part of the public
+API.
 
-Public API types, result structs, error enums, and their constructors are
-public. Callers may construct them freely; do not hide a constructor as
-`internal` just because the library currently creates every instance or
-because a caller could build a value the API does not accept as input.
+Public API value types, result structs, and error enums are public, and
+constructors that simply establish a value are public so callers can build
+that value directly. A constructor cannot return an error, and this codebase
+does not throw for expected failures. When construction validates input or
+touches the file system, make the constructor private and expose public
+static factory methods (for example `TryCreate` or `TryOpen`) that validate
+arguments and return a `(value, error)` tuple instead. Callers obtain such
+a type only through its factory; do not add a public constructor that can
+only throw or that leaves an invalid instance. Do not hide a safe value
+constructor as `internal` merely because the library currently creates
+every instance or because a caller could build a value the API does not
+accept as input.
 
 Do not add `InternalsVisibleTo`. Tests use the same public API as every other
 caller. A test that needs an internal method or reflection is evidence of a

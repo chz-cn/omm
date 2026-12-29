@@ -7,7 +7,7 @@
         ],
         "exclude": [
           "_site/**",
-          "**/README.md"
+          "README.md"
         ]
       }
     ],

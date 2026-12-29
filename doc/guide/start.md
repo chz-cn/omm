@@ -14,14 +14,15 @@ mkdir -p /home/you/omm-demo/identities/alice
 ```
 
 An identity is a directory name under `identities/`. It uses lowercase
-ASCII letters, `-`, and `.` only, is at most 64 bytes, and cannot contain
-`..`. Omm creates the `lock/` and `tmp/` directories when it opens the
-repository.
+ASCII letters, `-`, and `.` only, is at most 64 bytes, is not `.`, and
+cannot contain `..`. Omm creates the `lock/` and `tmp/` directories when
+it opens the repository.
 
 ## Optional configuration
 
 `CreateSliceAppend (identity)` reads `~/.config/omm/config.yml`, or the
-file named by the `OMM_CONFIG` environment variable when it is set:
+file named by the `OMM_CONFIG` environment variable when it is
+non-empty:
 
 ```yaml
 append: divider
@@ -64,9 +65,10 @@ if (created.Error is not CreateSliceError.None) {
 SliceId id = created.Meta.Id;
 ```
 
-The call fails with `IdentityNotDefined` when `identities/alice` is
-missing. Use `CreateSliceAppend ("alice")` to take the style from the
-configuration file.
+The call fails with `IdentitiesMissing` when `identities/` is absent or
+`IdentityNotDefined` when `identities/alice` is missing. Use
+`CreateSliceAppend ("alice")` to take the style from the configuration
+file.
 
 ## Append content
 
@@ -102,8 +104,7 @@ else {
 ```
 
 `ReadSliceMeta` returns metadata only, not the body. Open the slice file
-under `src/` to read the body. Use `ReadSliceMetaLarge` for files over
-2 MB.
+under `src/` to read the body. Use `ReadSliceMetaLarge` for files over 2 MiB.
 
 ## Archive the slice
 
@@ -149,7 +150,9 @@ example `open_error is not OpenRepositoryError.None`. Use the value slot
 only when the error is `None`, because failure slots are `null!` or
 `default`. Errors are returned, never thrown for expected failures.
 
-Use a switch when one operation has several expected failures:
+Use a switch when one operation has several expected failures. List
+every known member explicitly and end with a `_` arm that reports
+unknown values as `(AppendSliceError)(-1)`:
 
 ```csharp
 switch (append_error) {
@@ -159,7 +162,30 @@ switch (append_error) {
   case AppendSliceError.NotAppendMode:
     Console.WriteLine ("this slice cannot take appends");
     break;
-  default:
+  case AppendSliceError.LockTimeout:
+    Console.WriteLine ("the slice lock is busy; try again");
+    break;
+  case AppendSliceError.RepositoryNotFound:
+  case AppendSliceError.InvalidUuid:
+  case AppendSliceError.SliceNotFound:
+  case AppendSliceError.IdentitiesMissing:
+  case AppendSliceError.FrontMatterMissing:
+  case AppendSliceError.IdentityInvalid:
+  case AppendSliceError.IdentityNotDefined:
+  case AppendSliceError.IdentityMismatch:
+  case AppendSliceError.TimestampInvalid:
+  case AppendSliceError.FrontMatterMalformed:
+  case AppendSliceError.DuplicateField:
+  case AppendSliceError.ArchivedEmpty:
+  case AppendSliceError.AppendInvalid:
+  case AppendSliceError.ArchivedAppendPresent:
+  case AppendSliceError.IoFailure:
+  case AppendSliceError.FileTooLarge:
+  case AppendSliceError.LockDirectoryNotFound:
+  case AppendSliceError.TempDirectoryNotFound:
+    Console.WriteLine ($"append failed: {append_error}");
+    break;
+  case _:
     return (AppendSliceError)(-1);
 }
 ```

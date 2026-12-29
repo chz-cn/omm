@@ -84,7 +84,8 @@ size. Stream the file in bounded chunks with a reused stack or pooled
 buffer, and stop as soon as the operation has the bytes it needs.
 
 A metadata read stops at the end of the front-matter delimiter and never
-reads or decodes the body. A rewrite or append streams the old bytes to the
-new file in chunks instead of loading the whole file first. Use `stackalloc`
-for small fixed-size page buffers when lifetime permits, and do not
-allocate a new buffer for every page.
+decodes the body; the final chunk read may contain bytes after the
+delimiter, but they are ignored. A rewrite or append streams the old bytes
+to the new file through file copies or bounded chunks instead of loading
+the whole file first. Use `stackalloc` for small fixed-size page buffers
+when lifetime permits, and do not allocate a new buffer for every page.

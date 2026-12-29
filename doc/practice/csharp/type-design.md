@@ -16,20 +16,46 @@ of its design. Do not change a type's semantics only to satisfy a formatting
 or analyzer preference.
 
 For a struct, ignore the possibility of `default` construction. Establish
-non-null state in the constructor, declare reference members non-nullable,
-and do not add null fallbacks or define behavior for the uninitialized state
-only to cover `default`.
+non-null state in the constructor or required initializer, declare
+reference members non-nullable, and do not add null fallbacks or define
+behavior for the uninitialized state only to cover `default`.
 
-Prefer a constructor over `init` accessors to establish state. An `init`
-property without `required` is optional by construction: the compiler
-accepts an instance that never set it, so the type cannot enforce its own
-invariants the way a constructor can. `required` only moves the check to the
-call site and still lets an object initializer supply members in any order.
-These small, focused structs have no members that are legitimately left
-unset; take every member in a constructor and assign it there. Use `init`
-only when a member is genuinely optional and its unset value is a valid
-state, and do not reach for `init` just to enable `with` expressions or
-object initializers.
+## Initialization
+
+Choose the initialization style from the shape of the type rather than
+from habit:
+
+- A small, pure-data struct with four or more fields and no construction
+  logic reads most clearly with `required` + `init` properties and an
+  object initializer. Named initialization makes every call site
+  self-describing, does not depend on parameter order, and makes adding or
+  reordering fields cheap; positional constructors with several fields of
+  the same type are easy to call with values swapped.
+- A type with only two or three fields is clearer with a plain
+  constructor. Do not wrap two fields in a shell struct just to pass them
+  as one argument; use two parameters or an existing pair type.
+- Use a constructor when construction needs validation, normalization,
+  conversion, or any other logic. `required` proves only that a caller
+  supplied a value; it cannot reject a bad value or enforce an invariant,
+  and it does not control the order in which members are initialized. A
+  constructor that validates or derives state keeps the invariant in one
+  place.
+- Never mark an optional member `required`. Give it a valid default or
+  zero state and let callers omit it. `init` without `required` is fine
+  for genuinely optional members; do not use it for a mandatory field
+  that a constructor should establish.
+- A result type with an error enum uses a dedicated constructor per
+  outcome (success and each failure shape) instead of one constructor
+  with unused slots or a flag. Each constructor sets only the members
+  meaningful for its outcome and leaves the others at `default` or
+  `null`.
+- Do not keep two members for the same value, such as a property that
+  mirrors a stored field or a second alias for the same value. One
+  authoritative member avoids drift.
+
+Do not reach for `init` or `required` just to enable `with` expressions or
+object initializers, and do not ban them either: use them when the shape
+above calls for them.
 
 ## Nullability
 
@@ -40,18 +66,26 @@ For a struct, ignore `default` construction: reference members are
 non-nullable, and they do not get `?` or `??` fallbacks merely because
 `default` exists. A reference that can be absent is declared nullable and
 checked before use; a reference that must exist is non-nullable from
-construction.
+construction or required initialization.
 
 ## Absent state
 
-Represent an absent or unset value with the value's own zero state or a
-dedicated value type rather than a parallel `_has_*` flag. A boolean flag
-beside a value can drift out of sync with it; a zero state cannot. Where a
-framework type has no true empty value, define a small specialized struct
-whose `default` is empty, or reject the colliding input at the parse
-boundary. For example, `default(DateTime)` equals a valid
-`0001-01-01T00:00:00Z` timestamp, so a timestamp parser must either reject
-that instant or use a dedicated `Timestamp` value type.
+Represent absence with the value's own zero state or a dedicated sentinel.
+A zero state cannot drift out of sync with its payload, unlike a parallel
+`_has_*` flag. Make that guarantee explicit at the parse boundary by
+rejecting the colliding input, as a timestamp parser does when it rejects
+`default(DateTime)`, which is `0001-01-01T00:00:00Z`. Where a framework
+type has no true empty value, define a small specialized struct whose
+`default` is empty, or reject the colliding value.
+
+Keep an explicit `_has_*` presence flag only when the zero value cannot
+stand for absence: either zero is also a valid payload value and cannot
+be distinguished from absent, or the component must record presence
+independently of the stored value (for example, a builder that tracks
+which keys appeared before converting them). In that case the flag is
+authoritative and must be set and cleared together with the payload. Do
+not add a flag whose only job is to duplicate a zero state that already
+unambiguously means absent.
 
 ## Fields, constructors, and extensions
 

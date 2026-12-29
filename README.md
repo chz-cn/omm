@@ -19,8 +19,9 @@ matter, safe writes, and links on top of them.
   lock files with retries.
 - Slice links in the form `omm://{repository_id}/s/{uuid}` and lookup in an
   `omm.map` file.
-- Methods do not throw for expected failures; they return an error enum
-  with `None = 1`, so callers switch on the enum.
+- Expected failures are returned instead of thrown: most operations
+  return an error enum with `None = 1` beside their result, while parser
+  and formatting helpers return `default`, `0`, or `false`.
 
 ## Requirements
 

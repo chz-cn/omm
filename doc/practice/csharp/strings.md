@@ -8,7 +8,7 @@ it avoids both `Encoding.UTF8.GetBytes` and a heap array.
 
 ```csharp
 ReadOnlySpan<byte> fence = "---\n"u8;
-repository.Append (uuid, "alice", "raw bytes\n"u8);
+ReadOnlySpan<byte> message = "raw bytes\n"u8;
 ```
 
 ## Raw and interpolated strings
@@ -22,10 +22,11 @@ Prefer interpolation and raw literals over `+` concatenation: `+` chains
 allocate intermediate strings and hide the shape of the result.
 
 ```csharp
-string expected = $"omm://{repository_id}/s/{id}";
-string front_matter = """
+string expected = $"item-{id}";
+string header = """
   ---
-  id: 550e8400-e29b-41d4-a716-446655440000
+  title: Example
+  draft: true
   ---
   """;
 ```

@@ -18,7 +18,7 @@ expressions so short-lived data stays off the heap:
 
 ```csharp
 ReadOnlySpan<byte> content = [0xFF, (byte)'A', 0x0A];
-repository.Append (uuid, "alice", content);
+Write (content);
 ```
 
 Pass a collection expression directly to a span parameter when the data is

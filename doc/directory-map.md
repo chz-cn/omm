@@ -13,7 +13,7 @@ This page describes how the repository is laid out.
       (links and `omm.map`).
     - `Slices/` — `SliceId`, `SliceMeta`, `ArchivedSliceMeta`,
       `SliceAppend`, `SliceAppendText`, `SliceStyle`, `Timestamp`, and
-      `Result.cs` with the slice and atomic error enums,
+      `Result.cs` with the error enums other than the two Link enums,
       `CreateSliceResult`, and `ReadSliceResult`.
     - `Format/` — `SliceFrontMatter` and its parser, plus the
       `SliceFrontMatterFields`, `SliceFrontMatterLines`, and
@@ -24,13 +24,15 @@ This page describes how the repository is laid out.
     - `Yaml/` — low-level incremental parser protocol types used by the
       front matter and configuration parsers.
   - The library does not throw for expected failures; operations return
-    error enums, most from `Slices/Result.cs`. `GenerateLinkError` and
-    `ReadMapError` live in `Storage/Link.cs`.
+    error enums. All error enums live in `Slices/Result.cs`, except
+    `GenerateLinkError` and `ReadMapError` in `Storage/Link.cs`.
 - `test/` holds the test project.
   - `test/Omm/x.csproj` is a Microsoft Testing Platform executable using
     xUnit v3 and references the library project.
-  - Test folders mirror the library folders (`Configuration/`, `Format/`,
-    `Slices/`, `Storage/`), with shared helpers at the project root.
+  - Test folders group the areas they cover: `Configuration/`, `Format/`,
+    `Slices/`, and `Storage/`. The library's `Paths/` and `Yaml/` folders
+    have no dedicated test folders. Shared helpers and assembly setup
+    live at the project root.
 
 ## Build files
 
@@ -47,7 +49,7 @@ This page describes how the repository is laid out.
 ## Documentation
 
 - `doc/` holds the authored documentation site sources.
-  - `index.md` is the homepage and links every site section.
+  - `index.md` is the homepage and links every site page.
   - `guide/start.md` is the end-to-end tutorial.
   - `usage.md` covers concepts, formats, and behavior limits.
   - `api.md` is the hand-written API reference for all public types and
@@ -57,13 +59,12 @@ This page describes how the repository is laid out.
   - `format/` holds the documentation, Markdown, README, and C# format
     rules.
   - `practice/` holds implementation practice notes.
-  - `toc.yml` files under `doc/`, `doc/guide/`, `doc/format/`, and
-    `doc/practice/` define site navigation.
-  - `docfx.json` configures the DocFX content glob `**/*.{md,yml}` and
-    excludes `_site/**` and `**/README.md`. It does not extract API
-    metadata; the API reference is the authored `api.md` page.
-  - `_site/` is DocFX output in the `doc/` directory. It is generated and
-    excluded from version control.
+  - `toc.yml` files under `doc/`, `doc/guide/`, `doc/format/`,
+    `doc/practice/`, and `doc/practice/csharp/` define site navigation.
+  - `docfx.json` configures the DocFX site; build and preview commands
+    are in `doc/README.md`. It does not extract API metadata; the API
+    reference is the authored `api.md` page.
+  - `_site/` is generated output and is ignored by git.
 - Every documentation page and `toc.yml` file is authored Markdown or
   YAML; there is no generated `api/` folder.
 

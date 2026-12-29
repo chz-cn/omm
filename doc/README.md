@@ -6,7 +6,7 @@ with the [homepage](index.md).
 
 ## Pages
 
-- `index.md` is the site homepage and links every section.
+- `index.md` is the site homepage and links every site page.
 - `guide/start.md` is the end-to-end tutorial.
 - `usage.md` explains concepts, file formats, and limits.
 - `api.md` is the hand-written API reference for all public types.
@@ -17,10 +17,28 @@ with the [homepage](index.md).
 ## DocFX notes
 
 `doc/docfx.json` scans `**/*.{md,yml}` relative to `doc/` and excludes
-`_site/**` and `**/README.md`, so contributor README files do not become
-published pages. There is no API metadata extraction: `api.md` is authored
-like every other page. `_site/` is generated output and is ignored by
-git.
+`_site/**` and the top-level `README.md`, so `doc/README.md` is not a
+published page. `format/readme.md` is a separate published page. There is
+no API metadata extraction: `api.md` is authored like every other page.
+`_site/` is generated output and is ignored by git.
 
-Update `doc/toc.yml` (or the nearest `toc.yml` under a section folder)
-when adding, removing, or renaming a page.
+Update the `toc.yml` in the same folder as the page you add, remove, or
+rename; each folder's `toc.yml` lists the pages in that folder. For
+example, top-level pages use `doc/toc.yml` and C# practice pages use
+`doc/practice/csharp/toc.yml`.
+
+## Build and preview
+
+From the repository root, build the site with the DocFX CLI (`docfx`,
+not `dotnet docfx`):
+
+```sh
+docfx build doc/docfx.json
+```
+
+The output is written to `doc/_site/`. Add `--serve` to host the generated
+site locally:
+
+```sh
+docfx build doc/docfx.json --serve
+```

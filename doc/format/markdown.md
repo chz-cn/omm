@@ -41,4 +41,5 @@ not depend on generator-specific link syntax.
 
 ## Site pages
 
-Update `doc/toc.yml` when adding, removing, or renaming a page under `doc/`.
+Update the `toc.yml` in the same folder as the page you add, remove, or
+rename; each folder's `toc.yml` lists the pages in that folder.
