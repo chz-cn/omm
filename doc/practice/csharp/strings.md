@@ -1,4 +1,6 @@
-# C# strings
+---
+title: C# strings
+---
 
 ## UTF-8 literals
 

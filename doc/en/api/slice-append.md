@@ -1,6 +1,6 @@
-# Slice append
-
-English | [中文](../../zh/api/slice-append.md)
+---
+title: Slice append
+---
 
 Namespace: `Omm.Slices`.
 

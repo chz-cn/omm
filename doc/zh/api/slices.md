@@ -1,6 +1,6 @@
-# 切片（Slices）
-
-[English](../../en/api/slices.md) | 中文
+---
+title: 切片（Slices）
+---
 
 命名空间：`Omm.Slices`。
 

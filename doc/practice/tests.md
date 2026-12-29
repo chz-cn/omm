@@ -1,4 +1,6 @@
-# Test practices
+---
+title: Test practices
+---
 
 ## Static test classes
 

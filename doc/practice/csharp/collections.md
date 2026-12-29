@@ -1,4 +1,6 @@
-# C# collections
+---
+title: C# collections
+---
 
 Use concrete collection types in signatures and return values: `List<T>`,
 `T[]`, `ReadOnlySpan<T>`, or `Span<T>`. When callers need the collection

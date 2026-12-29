@@ -1,6 +1,6 @@
-# 目录结构
-
-[English](../../en/guide/directory-map.md) | 中文
+---
+title: 目录结构
+---
 
 本页描述仓库的目录布局。
 

@@ -1,6 +1,6 @@
-# 链接（Link）
-
-[English](../../en/api/links.md) | 中文
+---
+title: 链接（Link）
+---
 
 命名空间：`Omm.Storage`。
 

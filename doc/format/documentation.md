@@ -1,4 +1,6 @@
-# Documentation standards
+---
+title: Documentation standards
+---
 
 These standards define the content and audience of Omm documentation.
 Organize pages by topic, make the intended reader clear, and write in

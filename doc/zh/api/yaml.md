@@ -1,6 +1,6 @@
-# YAML 解析器类型
-
-[English](../../en/api/yaml.md) | 中文
+---
+title: YAML 解析器类型
+---
 
 命名空间：`Omm.Yaml`。
 

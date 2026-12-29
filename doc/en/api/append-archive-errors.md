@@ -1,6 +1,6 @@
-# Append and archive errors
-
-English | [中文](../../zh/api/append-archive-errors.md)
+---
+title: Append and archive errors
+---
 
 Namespace: `Omm.Slices`.
 

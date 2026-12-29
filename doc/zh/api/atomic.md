@@ -1,6 +1,6 @@
-# 原子操作（Atomic）
-
-[English](../../en/api/atomic.md) | 中文
+---
+title: 原子操作（Atomic）
+---
 
 命名空间：`Omm.Storage`。
 

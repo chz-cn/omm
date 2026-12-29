@@ -1,6 +1,6 @@
-# 追加与归档错误（Append and archive errors）
-
-[English](../../en/api/append-archive-errors.md) | 中文
+---
+title: 追加与归档错误（Append and archive errors）
+---
 
 命名空间：`Omm.Slices`。
 

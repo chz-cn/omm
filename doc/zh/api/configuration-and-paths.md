@@ -1,6 +1,6 @@
-# 配置与路径（Configuration and paths）
-
-[English](../../en/api/configuration-and-paths.md) | 中文
+---
+title: 配置与路径（Configuration and paths）
+---
 
 命名空间：`Omm.Configuration`（`ConfigFile`）与 `Omm.Paths`
 （`PathRules`）。

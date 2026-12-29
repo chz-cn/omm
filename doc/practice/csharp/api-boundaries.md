@@ -1,4 +1,6 @@
-# C# API boundaries
+---
+title: C# API boundaries
+---
 
 ## Namespaces and visibility
 

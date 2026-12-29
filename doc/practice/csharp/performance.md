@@ -1,4 +1,6 @@
-# C# performance and memory
+---
+title: C# performance and memory
+---
 
 ## No LINQ
 

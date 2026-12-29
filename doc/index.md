@@ -2,8 +2,6 @@
 title: Omm
 ---
 
-# Omm
-
 Omm is a .NET 10 library that stores agent memory as plain Markdown slice
 files in one repository directory. This site holds the user guide, the
 API reference, and the contributor rules.

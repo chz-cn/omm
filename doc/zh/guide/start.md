@@ -1,6 +1,6 @@
-# 快速上手
-
-[English](../../en/guide/start.md) | 中文
+---
+title: 快速上手
+---
 
 本教程从一个空目录开始，完整走完一个仓库的操作：直到归档一个
 slice 并生成一个链接。Omm 把每个 slice 存为一个 Markdown 文件，

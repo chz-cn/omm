@@ -25,6 +25,10 @@ excludes the top-level `README.md` and `_site/**`, and scans
 
 There is no API metadata extraction; every API page is hand-written.
 
+Every published page starts with YAML front matter whose `title:` field
+holds the page title; do not write an H1 in the page body, and start
+body headings at H2.
+
 ## Build and preview
 
 Run DocFX from the repository root with the `docfx` CLI (`docfx`, not
@@ -71,12 +75,10 @@ both trees in sync when adding, changing, or removing pages:
 1. `doc/index.md` is the language entry: it links `en/index.md` and
    `zh/index.md`. Do not add a Chinese entry to the root `doc/toc.yml`;
    it lists only `format/` and `practice/`.
-2. Every page in `en/` and `zh/` has a language switch line directly
-   below its H1, wrapped in blank lines: `English | [中文](...)` on
-   English pages and `[English](...) | 中文` on Chinese pages. The link
-   is relative to the counterpart page at the same depth, for example
-   `../../zh/guide/usage.md` from `en/guide/usage.md`, or
-   `../en/index.md` from `zh/index.md`.
+2. The language entry is `doc/index.md` and its Languages section; do
+   not add a per-page language switch line (`English | 中文`) to pages
+   in `en/` or `zh/`. Readers switch languages through that landing
+   page, site search, or direct URLs.
 3. Each language tree has its own `toc.yml` files: `en/toc.yml`,
    `en/guide/toc.yml`, `en/api/toc.yml`, `zh/toc.yml`,
    `zh/guide/toc.yml`, and `zh/api/toc.yml`. The `toc.yml` files for

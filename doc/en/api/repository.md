@@ -1,6 +1,6 @@
-# Repository
-
-English | [中文](../../zh/api/repository.md)
+---
+title: Repository
+---
 
 Namespace: `Omm.Storage`.
 

@@ -1,6 +1,6 @@
-# Front matter
-
-English | [中文](../../zh/api/front-matter.md)
+---
+title: Front matter
+---
 
 Namespace: `Omm.Format`.
 

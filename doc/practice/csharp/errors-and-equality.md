@@ -1,4 +1,6 @@
-# C# errors and equality
+---
+title: C# errors and equality
+---
 
 ## Errors without exceptions
 

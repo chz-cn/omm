@@ -1,6 +1,6 @@
-# 仓库（Repository）
-
-[English](../../en/api/repository.md) | 中文
+---
+title: 仓库（Repository）
+---
 
 命名空间：`Omm.Storage`。
 

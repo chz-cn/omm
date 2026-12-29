@@ -1,6 +1,6 @@
-# Directory map
-
-English | [中文](../../zh/guide/directory-map.md)
+---
+title: Directory map
+---
 
 This page describes how the repository is laid out.
 

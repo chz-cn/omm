@@ -1,4 +1,6 @@
-# README conventions
+---
+title: README conventions
+---
 
 Subdirectory README files give developers local context for the directory.
 The repository-root README is outside this convention.

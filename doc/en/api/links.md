@@ -1,6 +1,6 @@
-# Link
-
-English | [中文](../../zh/api/links.md)
+---
+title: Link
+---
 
 Namespace: `Omm.Storage`.
 

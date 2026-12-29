@@ -1,4 +1,6 @@
-# C# type design
+---
+title: C# type design
+---
 
 ## Types and values
 

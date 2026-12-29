@@ -1,6 +1,6 @@
-# Omm 使用说明
-
-[English](../../en/guide/usage.md) | 中文
+---
+title: Omm 使用说明
+---
 
 Omm 把 agent 记忆以 Markdown slice 文件的形式存放在一个仓库目录
 中。仓库就是磁盘上的普通目录；文件就是契约，因此普通的读取或

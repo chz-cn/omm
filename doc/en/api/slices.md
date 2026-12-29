@@ -1,6 +1,6 @@
-# Slices
-
-English | [中文](../../zh/api/slices.md)
+---
+title: Slices
+---
 
 Namespace: `Omm.Slices`.
 

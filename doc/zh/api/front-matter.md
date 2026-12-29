@@ -1,6 +1,6 @@
-# 前置元数据（Front matter）
-
-[English](../../en/api/front-matter.md) | 中文
+---
+title: 前置元数据（Front matter）
+---
 
 命名空间：`Omm.Format`。
 

@@ -1,6 +1,6 @@
-# Slice errors
-
-English | [中文](../../zh/api/slice-errors.md)
+---
+title: Slice errors
+---
 
 Namespace: `Omm.Slices`.
 

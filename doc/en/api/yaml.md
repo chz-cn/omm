@@ -1,6 +1,6 @@
-# YAML parser types
-
-English | [中文](../../zh/api/yaml.md)
+---
+title: YAML parser types
+---
 
 Namespace: `Omm.Yaml`.
 

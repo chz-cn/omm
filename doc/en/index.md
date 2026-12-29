@@ -1,6 +1,6 @@
-# Omm documentation
-
-English | [中文](../zh/index.md)
+---
+title: Omm documentation
+---
 
 Omm is a .NET 10 library that stores agent memory as plain Markdown slice
 files in one repository directory. The files are the source of truth.

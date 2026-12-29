@@ -1,6 +1,6 @@
-# Omm 文档
-
-[English](../en/index.md) | 中文
+---
+title: Omm 文档
+---
 
 Omm 是一个 .NET 10 库，用于把 agent 记忆以纯 Markdown slice 文件的
 形式保存在一个仓库目录中。文件本身就是事实来源。Omm 在其上提供

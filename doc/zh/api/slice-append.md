@@ -1,6 +1,6 @@
-# 切片追加（Slice append）
-
-[English](../../en/api/slice-append.md) | 中文
+---
+title: 切片追加（Slice append）
+---
 
 命名空间：`Omm.Slices`。
 

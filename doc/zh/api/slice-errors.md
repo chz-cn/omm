@@ -1,6 +1,6 @@
-# 切片错误（Slice errors）
-
-[English](../../en/api/slice-errors.md) | 中文
+---
+title: 切片错误（Slice errors）
+---
 
 命名空间：`Omm.Slices`。
 

@@ -1,6 +1,6 @@
-# Omm usage
-
-English | [中文](../../zh/guide/usage.md)
+---
+title: Omm usage
+---
 
 Omm stores agent memory as Markdown slice files inside one repository
 directory. A repository is a plain directory on disk; the files are the

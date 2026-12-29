@@ -1,4 +1,6 @@
-# Markdown conventions
+---
+title: Markdown conventions
+---
 
 These conventions apply to every Markdown file in the repository, including
 `README.md`, the guides under `doc/`, and the notes under `.agents/`. Use
@@ -9,9 +11,11 @@ UTF-8, and a final newline). Do not leave trailing whitespace.
 
 ## Structure and readability
 
-Use one H1 for a standalone document. Add H2 sections when they help readers
-navigate the content. Keep headings in sentence case; preserve exact spelling
-for code, paths, and identifiers.
+Documentation site pages put their title in the `title:` field of YAML front
+matter at the top of the file, do not write an H1 in the body, and start body
+headings at H2. Other standalone documents, such as README files, use one H1.
+Add H2 sections when they help readers navigate the content. Keep headings in
+sentence case; preserve exact spelling for code, paths, and identifiers.
 
 Prefer short paragraphs. Use lists when the content is a set of parallel
 items or steps. Do not force prose into a list. Do not use tables in README

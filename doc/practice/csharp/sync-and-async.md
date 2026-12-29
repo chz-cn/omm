@@ -1,4 +1,6 @@
-# Synchronous and asynchronous APIs
+---
+title: Synchronous and asynchronous APIs
+---
 
 Keep synchronous APIs synchronous. Do not block on an asynchronous call
 with `Task.Delay (...).GetAwaiter ().GetResult ()`, `.Result`, or `.Wait ()`;

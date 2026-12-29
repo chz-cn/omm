@@ -1,4 +1,6 @@
-# C# formatting conventions
+---
+title: C# formatting conventions
+---
 
 These conventions cover source formatting and naming. Follow `.editorconfig`
 and project analyzers for automated rules. For XML documentation comments,

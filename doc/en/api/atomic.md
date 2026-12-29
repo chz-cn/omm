@@ -1,6 +1,6 @@
-# Atomic
-
-English | [中文](../../zh/api/atomic.md)
+---
+title: Atomic
+---
 
 Namespace: `Omm.Storage`.
 

@@ -1,6 +1,6 @@
-# API 参考
-
-[English](../../en/api/index.md) | 中文
+---
+title: API 参考
+---
 
 本参考按领域分页，覆盖 `Omm` 程序集中的每个公开命名空间、类型和
 成员。任务与文件格式见[用法](../guide/usage.md)；教程见

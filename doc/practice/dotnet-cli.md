@@ -1,4 +1,6 @@
-# .NET CLI practices
+---
+title: .NET CLI practices
+---
 
 ## Clean code standard
 
