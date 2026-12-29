@@ -3,8 +3,8 @@
 This folder contains the `Omm` library source. It stores agent memory as
 Markdown slice files in a repository directory and provides atomic writes,
 locks, slice metadata parsing, and links. For tasks and formats, start
-with the [usage guide](../../doc/usage.md); every public type is listed in
-the [API reference](../../doc/api.md).
+with the [usage guide](../../doc/en/guide/usage.md); every public type is
+listed in the [API reference](../../doc/en/api/index.md).
 
 ## Layout
 
@@ -19,7 +19,7 @@ Each folder matches its namespace:
 - `Paths/` — `PathRules`.
 - `Yaml/` — low-level incremental parser protocol types.
 
-See the [directory map](../../doc/directory-map.md) for the full
+See the [directory map](../../doc/en/guide/directory-map.md) for the full
 repository layout.
 
 ## Local constraints

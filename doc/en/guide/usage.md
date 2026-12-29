@@ -8,8 +8,8 @@ adds validation, safe writes, and links on top.
 Expected failures are reported by return value, not exceptions. Most
 operations return an error enum with `None = 1` for success; parsers and
 formatters use `default`, `0`, `false`, or `null` for failure as listed
-for each member in the [API reference](api.md). Callers inspect the
-returned value instead of catching exceptions.
+for each member in the [API reference](../api/index.md). Callers inspect
+the returned value instead of catching exceptions.
 
 ## Repository layout
 
@@ -105,8 +105,8 @@ identity returns `IdentityInvalid`.
 `CreateSliceResult.Path` is the slice file path for a plain slice and
 `null` for an append-mode slice. Files are written to
 `src/<first 2>/<last 34>.md`, creating the bucket directory when needed.
-See `Repository` in the [API reference](api.md) for validation, commit
-conflicts, and every failure case.
+See [Repository](../api/repository.md) for validation, commit conflicts,
+and every failure case.
 
 ### Configuration file
 
@@ -124,8 +124,9 @@ the file uses strict UTF-8 with `\n` line endings. `append` accepts
 `None`, `divider`, or `timestamp`, must appear at most once, and cannot
 be empty. Blank lines are allowed. A missing file or directory means no
 configured style and is not an error. Files of 2 MiB or more are
-rejected. Failures are reported as `CreateSliceError`; see `ConfigFile`
-in the [API reference](api.md) for every error case.
+rejected. Failures are reported as
+[`CreateSliceError`](../api/slice-errors.md); see
+[`ConfigFile`](../api/configuration-and-paths.md) for every error case.
 
 ## Appending
 
@@ -141,8 +142,9 @@ The timestamp uses the same `YYYY-MM-DDTHH:MM:SSZ` format and the cached
 clock in `Timestamp.Now`. The supplied identity must be valid, exist in
 `identities/`, and match the slice front matter. Only append-mode slices
 accept appends; an archived slice is read-only and a plain slice returns
-`NotAppendMode`. See `Repository.Append` in the [API reference](api.md)
-for the exact errors and lock behavior.
+`NotAppendMode`. See `Repository.Append` in the
+[Repository reference](../api/repository.md) for the exact errors and
+lock behavior.
 
 ## Archiving
 
@@ -155,16 +157,17 @@ are copied unchanged.
 Archiving is final; there is no unarchive operation. An archived slice is
 read-only. `ReadSliceMeta` reports archived slices through
 `ReadSliceResult.IsArchived` and `ArchivedMeta`. `Archive` uses the same
-locking and temporary-file flow as `Append`; see `Repository.Archive` in
-the [API reference](api.md) for every failure case.
+locking and temporary-file flow as `Append`; see `Repository.Archive`
+in the [Repository reference](../api/repository.md) for every failure
+case.
 
 ## Reading metadata
 
 `ReadSliceMeta (id)` returns metadata only, not the body. To read the body,
 open the slice file under `src/` directly. It validates the id, opens the
 file, parses and validates the front matter, and checks that the slice
-identity still exists in `identities/`; see `ReadSliceResult` in the
-[API reference](api.md) for result slots and errors.
+identity still exists in `identities/`; see `ReadSliceResult` in
+[Slices](../api/slices.md) for result slots and errors.
 
 Slice files over 2 MiB return `FileTooLarge`; use `ReadSliceMetaLarge` for
 them. It skips the 2 MiB limit but still rejects files over
@@ -196,8 +199,8 @@ a malformed line returns `MapMalformed`; an invalid repository id returns
 `RepositoryNotFound`; an existing root without `omm.map` returns
 `MapNotFound`; a root that exists as a file and other I/O errors (too-long
 path, access denied, unsupported path) return `IoFailure`. A lookup with
-an invalid repository id returns `RepositoryIdInvalid`. See `Link` in the
-[API reference](api.md) for details.
+an invalid repository id returns `RepositoryIdInvalid`. See
+[Link](../api/links.md) for details.
 
 ## Limits
 
@@ -224,8 +227,8 @@ lock files on disk. `Atomic` never creates directories;
 
 Locks are files under `lock/` named by the slice UUID. `Atomic.TryLock`
 makes one attempt and `Atomic.Lock` retries with 10, 20, and 40 ms delays.
-See `Atomic` and `Repository` in the [API reference](api.md) for exact
-retry and error behavior.
+See [Atomic](../api/atomic.md) and [Repository](../api/repository.md)
+for exact retry and error behavior.
 
 ## Errors and results
 
@@ -251,19 +254,22 @@ if (open_error is not OpenRepositoryError.None) {
 Not every fallible call returns an error enum: `SliceId.TryParse`,
 `Timestamp.TryParse`, and `SliceAppendText.TryParse` return `default` on
 failure, formatters return `0`, and probes such as `IsUsablePath` return
-`false`. See the [API reference](api.md) for each member's contract and
-the [errors and equality](practice/csharp/errors-and-equality.md) rules
-for enums and tuple returns.
+`false`. See the [API reference](../api/index.md) for each member's
+contract and the
+[errors and equality](../../practice/csharp/errors-and-equality.md)
+rules for enums and tuple returns.
 
 `CreateSliceResult` and `ReadSliceResult` bundle the value and error in
 one struct. In `ReadSliceResult`, check `Error` first, then use `Meta`
 when `IsArchived` is false or `ArchivedMeta` when it is true. Switch on
 every known enum member and let the final `_` arm return
-`(ErrorType)(-1)` for unknown values; see the practice page above and the
-[API reference](api.md) for the full member lists.
+`(ErrorType)(-1)` for unknown values; see the practice page linked
+above and the [slice errors](../api/slice-errors.md) and
+[append and archive errors](../api/append-archive-errors.md) pages for
+the full member lists.
 
 ## Next
 
-- [Getting started](guide/start.md) is a short end-to-end tutorial.
-- [API reference](api.md) covers every public type and member.
+- [Getting started](start.md) is a short end-to-end tutorial.
+- [API reference](../api/index.md) covers every public type and member.
 - [Directory map](directory-map.md) describes the repository layout.

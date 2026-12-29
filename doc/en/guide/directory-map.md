@@ -49,24 +49,30 @@ This page describes how the repository is laid out.
 ## Documentation
 
 - `doc/` holds the authored documentation site sources.
-  - `index.md` is the homepage and links every site page.
-  - `guide/start.md` is the end-to-end tutorial.
-  - `usage.md` covers concepts, formats, and behavior limits.
-  - `api.md` is the hand-written API reference for all public types and
-    members.
-  - `directory-map.md` is this page.
-  - `README.md` holds contributor notes for this folder.
+  - `index.md` is the language landing page; it links English and lists
+    shared format and practice entry points. It does not list every
+    site page.
+  - `en/` holds the English site.
+    - `en/index.md` is the overview with the guide and API map.
+    - `en/guide/start.md` is the end-to-end tutorial.
+    - `en/guide/usage.md` covers concepts, formats, and behavior limits.
+    - `en/guide/directory-map.md` is this page.
+    - `en/api/index.md` is the hand-written API reference overview; the
+      other `en/api/*.md` pages document the public types by area.
+  - `README.md` holds site maintenance notes for this folder and is not
+    published.
   - `format/` holds the documentation, Markdown, README, and C# format
     rules.
   - `practice/` holds implementation practice notes.
-  - `toc.yml` files under `doc/`, `doc/guide/`, `doc/format/`,
-    `doc/practice/`, and `doc/practice/csharp/` define site navigation.
+  - `toc.yml` files under `doc/`, `doc/en/`, `doc/en/guide/`,
+    `doc/en/api/`, `doc/format/`, `doc/practice/`, and
+    `doc/practice/csharp/` define site navigation.
   - `docfx.json` configures the DocFX site; build and preview commands
     are in `doc/README.md`. It does not extract API metadata; the API
-    reference is the authored `api.md` page.
+    reference is authored under `doc/en/api/`.
   - `_site/` is generated output and is ignored by git.
 - Every documentation page and `toc.yml` file is authored Markdown or
-  YAML; there is no generated `api/` folder.
+  YAML; there is no generated API output.
 
 ## Other files
 

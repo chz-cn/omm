@@ -1,7 +1,10 @@
 # Documentation standards
 
 These standards define the content and audience of Omm documentation.
-Organize pages by topic, make the intended reader clear, and write in English.
+Organize pages by topic, make the intended reader clear, and write in
+English. Shared English pages (`doc/en/`, `doc/format/`, and
+`doc/practice/`) stay in English; translated pages under `doc/zh/` may
+be written in Chinese.
 
 Use [README conventions](readme.md) for directory README files,
 [Markdown conventions](markdown.md) for Markdown syntax, and

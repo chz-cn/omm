@@ -34,12 +34,20 @@ consistent with the documented behavior.
 
 Use forward slashes in paths. Use links relative to the page that contains
 them, because DocFX resolves references from the source page's directory,
-and verify that each target exists. When a file is referenced inline, link
-it with its full path relative to the working directory, or an absolute
-path, so the destination is unambiguous. Use standard Markdown links; do
-not depend on generator-specific link syntax.
+and verify that each target exists. A page in a language folder reaches a
+shared page by going up to the `doc/` root first, for example
+`../../practice/tests.md` from `en/api/`; do not keep a second copy of
+`format/` or `practice/` under the language folder. When a file is
+referenced inline, link it with its full path relative to the working
+directory, or an absolute path, so the destination is unambiguous. Use
+standard Markdown links; do not depend on generator-specific link syntax.
 
 ## Site pages
 
-Update the `toc.yml` in the same folder as the page you add, remove, or
-rename; each folder's `toc.yml` lists the pages in that folder.
+Update the `toc.yml` that lists the page you add, remove, or rename.
+Entry hrefs in a `toc.yml` are relative to that file: a page in the same
+folder uses its file name, and a subfolder uses a trailing slash (`en/`,
+`guide/`) to include that folder's `toc.yml`; paths with `../` can reach
+pages in other folders. A language folder linked by a directory href
+(`en/`, `en/api/`, later `zh/`, `zh/api/`) must have a `toc.yml` whose
+first entry is its `index.md`.

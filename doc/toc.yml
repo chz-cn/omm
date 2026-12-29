@@ -1,13 +1,4 @@
-
-- name: Usage
-  href: usage.md
-- name: API reference
-  href: api.md
-- name: Directory map
-  href: directory-map.md
 - name: Format
   href: format/
 - name: Practice
   href: practice/
-- name: Getting started
-  href: guide/

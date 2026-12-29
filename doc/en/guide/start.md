@@ -192,5 +192,5 @@ switch (append_error) {
 
 ## Next
 
-- [Usage](../usage.md) explains formats and limits in detail.
-- [API reference](../api.md) lists every public type and member.
+- [Usage](usage.md) explains formats and limits in detail.
+- [API reference](../api/index.md) lists every public type and member.

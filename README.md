@@ -36,10 +36,12 @@ dotnet test Omm.slnx
 
 ## Documentation
 
-- [Getting started](doc/guide/start.md): a short end-to-end tutorial.
-- [Usage](doc/usage.md): concepts, file formats, and behavior limits.
-- [API reference](doc/api.md): every public type and member.
-- [Directory map](doc/directory-map.md): how the repository is laid out.
+- [Getting started](doc/en/guide/start.md): a short end-to-end tutorial.
+- [Usage](doc/en/guide/usage.md): concepts, file formats, and behavior
+  limits.
+- [API reference](doc/en/api/index.md): every public type and member.
+- [Directory map](doc/en/guide/directory-map.md): how the repository is
+  laid out.
 - [Library README](src/Omm/README.md): library structure and constraints.
 - [Test README](test/Omm/README.md): how the tests are organized.
 - [Documentation home](doc/index.md): entry point for the site pages.
