@@ -32,8 +32,8 @@ Explicit profile file path. Cannot be combined with -ProfileScope or
 -SkipProfile.
 
 .PARAMETER SkipProfile
-Does not add or keep a profile block. If an installation marker records
-a profile, the Omm block is removed from it.
+Does not add or keep a profile block. If a valid marker for this
+version records a profile, the Omm block is removed from it.
 
 .PARAMETER SkipBuild
 Skips building and requires -DllPath.
@@ -305,6 +305,33 @@ function Get-DefaultProfilePath {
   return (Join-Path $dir 'Microsoft.PowerShell_profile.ps1')
 }
 
+function ConvertFrom-ExtendedPathText {
+  param([string]$Path)
+  if ($Path.StartsWith('\??\UNC\') -or $Path.StartsWith('\\?\UNC\')) {
+    return '\\' + $Path.Substring(8)
+  }
+  if ($Path.StartsWith('\??\') -or $Path.StartsWith('\\?\')) {
+    return $Path.Substring(4)
+  }
+  return $Path
+}
+
+function Resolve-LinkTargetPath {
+  param([string]$LinkPath, [string]$LinkTarget)
+
+  $targetText = ConvertFrom-ExtendedPathText $LinkTarget
+  if ([IO.Path]::IsPathFullyQualified($targetText)) {
+    return (Get-NormalizedPathText ([IO.Path]::GetFullPath($targetText)))
+  }
+  $parent = [IO.Path]::GetDirectoryName($LinkPath)
+  if ([string]::IsNullOrEmpty($parent)) {
+    throw "Cannot resolve relative symbolic link target: $LinkTarget"
+  }
+  return (
+    Get-NormalizedPathText ([IO.Path]::GetFullPath($targetText, $parent))
+  )
+}
+
 function Resolve-CanonicalPathOnce {
   param([string]$Path)
 
@@ -326,36 +353,42 @@ function Resolve-CanonicalPathOnce {
   for ($i = 0; $i -lt $segments.Length; $i += 1) {
     $candidate = Join-Path $current $segments[$i]
     $isLast = ($i -eq $segments.Length - 1)
+    $info = if ($isLast) {
+      [IO.FileInfo]::new($candidate)
+    }
+    else {
+      [IO.DirectoryInfo]::new($candidate)
+    }
+    $linkTarget = $null
+    try {
+      $linkTarget = $info.LinkTarget
+    }
+    catch {
+      throw (
+        "Cannot read symbolic link target: $candidate " +
+        "($($_.Exception.Message))"
+      )
+    }
+    if ($null -eq $linkTarget) {
+      $current = $candidate
+      continue
+    }
     $resolved = $null
     try {
-      if ($isLast) {
-        $info = [IO.FileInfo]::new($candidate)
-        if ($info.Exists -or $null -ne $info.LinkTarget) {
-          $target = $info.ResolveLinkTarget($true)
-          if ($null -ne $target) {
-            $resolved = $target.FullName
-          }
-        }
-      }
-      else {
-        $info = [IO.DirectoryInfo]::new($candidate)
-        if ($info.Exists -or $null -ne $info.LinkTarget) {
-          $target = $info.ResolveLinkTarget($true)
-          if ($null -ne $target) {
-            $resolved = $target.FullName
-          }
-        }
+      $target = $info.ResolveLinkTarget($false)
+      if ($null -ne $target) {
+        $resolved = ConvertFrom-ExtendedPathText $target.FullName
       }
     }
     catch {
       $resolved = $null
     }
-    if ($null -ne $resolved) {
-      $current = Get-NormalizedPathText ([IO.Path]::GetFullPath($resolved))
+    if ($null -eq $resolved) {
+      $resolved = Resolve-LinkTargetPath `
+        -LinkPath $candidate `
+        -LinkTarget $linkTarget
     }
-    else {
-      $current = $candidate
-    }
+    $current = Get-NormalizedPathText ([IO.Path]::GetFullPath($resolved))
   }
   return (Get-NormalizedPathText $current)
 }
@@ -364,14 +397,17 @@ function Resolve-CanonicalPathText {
   param([string]$Path)
 
   $current = Get-NormalizedPathText ([IO.Path]::GetFullPath($Path))
-  for ($hop = 0; $hop -lt 16; $hop += 1) {
+  for ($hop = 0; $hop -lt 63; $hop += 1) {
     $next = Resolve-CanonicalPathOnce -Path $current
     if ([string]::Equals($next, $current, $script:PathComparison)) {
       return $current
     }
     $current = $next
   }
-  return $current
+  throw (
+    "Cannot resolve symbolic link chain (too many levels or a loop): " +
+    "$Path"
+  )
 }
 
 function Resolve-ProfileTargetPath {
@@ -886,6 +922,21 @@ function Write-ProfilePlan {
   }
 
   $target = $Plan.TargetPath
+  $targetLink = $null
+  try {
+    $targetLink = [IO.FileInfo]::new($target).LinkTarget
+  }
+  catch {
+    throw (
+      "Cannot inspect profile target: $target " +
+      "($($_.Exception.Message))"
+    )
+  }
+  if ($null -ne $targetLink) {
+    throw (
+      'Refusing to replace symbolic link or reparse point: ' + $target
+    )
+  }
   $directory = [IO.Path]::GetDirectoryName($target)
   if ([string]::IsNullOrEmpty($directory)) {
     throw "Profile path has no parent directory: $target"
@@ -1979,14 +2030,21 @@ try {
   $oldProfilePlan = Get-OldProfileRemovePlan `
     -MarkerPath $markerPath `
     -VersionText $versionText
-  if ($null -ne $oldProfilePlan -and $manageProfile -and
-    [string]::Equals(
+  if ($null -ne $oldProfilePlan -and $manageProfile) {
+    $sameProfile = [string]::Equals(
       $oldProfilePlan.TargetPath,
       $profilePlan.TargetPath,
       $script:PathComparison
     )
-  ) {
-    $oldProfilePlan = $null
+    if (-not $sameProfile -and $oldProfilePlan.Exists -and
+      $profilePlan.Exists) {
+      $sameProfile = Test-BytesEqual `
+        $oldProfilePlan.OldBytes `
+        $profilePlan.OldBytes
+    }
+    if ($sameProfile) {
+      $oldProfilePlan = $null
+    }
   }
 
   if ([IO.File]::Exists($targetDir)) {
