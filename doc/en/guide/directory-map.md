@@ -30,10 +30,9 @@ This page describes how the repository is laid out.
     `GenerateLinkError` and `ReadMapError` in `Storage/Link.cs`.
   - `src/psmodule/` holds the PowerShell module. `Omm.psd1` is the
     module manifest that loads `Omm.dll`; `Omm.psm1` registers three
-    type accelerators and exports no functions; `install.ps1` installs
-    the module under `<ModulesPath>/Omm/<Version>` and maintains the
-    profile block; `test/psmodule/run-tests.ps1` runs the module tests;
-    `README.md` documents the module.
+    type accelerators and exports the empty `Import-Omm` function that
+    loads the module; `README.md` documents the module;
+    `test/psmodule/run-tests.ps1` runs the module tests.
 - `test/` holds the test project.
   - `test/Omm/x.csproj` is a Microsoft Testing Platform executable using
     xUnit v3 and references the library project.

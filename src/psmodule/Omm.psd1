@@ -8,7 +8,7 @@
   Description = 'Stores agent memory as Markdown slices for PowerShell.'
   PowerShellVersion = '7.6'
   RequiredAssemblies = @('Omm.dll')
-  FunctionsToExport = @()
+  FunctionsToExport = @('Import-Omm')
   CmdletsToExport = @()
   VariablesToExport = @()
   AliasesToExport = @()

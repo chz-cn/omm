@@ -12,8 +12,8 @@ foreach ($typeName in $requiredTypes) {
   if ($null -eq ($typeName -as [type])) {
     throw (
       "Omm module failed to load: missing type $typeName. " +
-      'Install the Omm module with install.ps1; do not import the ' +
-      'psm1 or a repository copy directly.'
+      'Make sure Omm.dll sits next to Omm.psd1 and Omm.psm1 in the ' +
+      'module directory.'
     )
   }
 }
@@ -61,3 +61,17 @@ catch {
     "Omm type accelerator registration failed: $($_.Exception.Message)"
   )
 }
+
+<#
+.SYNOPSIS
+Loads the Omm module and registers its type accelerators.
+
+.DESCRIPTION
+Call Import-Omm once to make the accelerators [OmmRepository],
+[OmmSliceId] and [OmmSliceAppend] available. Calling it again does
+nothing. Add Import-Omm to your profile to load the module in every
+session.
+#>
+function Import-Omm { }
+
+Export-ModuleMember -Function Import-Omm

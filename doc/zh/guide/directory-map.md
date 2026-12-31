@@ -28,10 +28,9 @@ title: 目录结构
     都位于 `Slices/Result.cs`，但 `Storage/Link.cs` 中的
     `GenerateLinkError` 和 `ReadMapError` 除外。
   - `src/psmodule/` 存放 PowerShell 模块。`Omm.psd1` 是加载
-    `Omm.dll` 的模块清单；`Omm.psm1` 注册三个类型加速器，不导出
-    函数；`install.ps1` 把模块安装到 `<ModulesPath>/Omm/<Version>`
-    并维护 profile 块；`test/psmodule/run-tests.ps1` 是测试脚本；`README.md`
-    说明模块。
+    `Omm.dll` 的模块清单；`Omm.psm1` 注册三个类型加速器，并导出
+    用于加载模块的空函数 `Import-Omm`；`README.md` 说明模块；
+    `test/psmodule/run-tests.ps1` 是测试脚本。
 - `test/` 存放测试项目。
   - `test/Omm/x.csproj` 是使用 xUnit v3 的 Microsoft Testing Platform
     可执行项目，并引用库项目。

@@ -2,60 +2,74 @@
 title: PowerShell module
 ---
 
-The PowerShell module lives in `src/psmodule/`. Installing it puts
-`Omm.dll` next to a small module manifest and registers three type
-accelerators so PowerShell calls Omm types directly with
-`[Type]::Member` syntax. The module exports no functions. It requires
-PowerShell 7.6 or later because the library targets `net10.0`.
-Building during install needs the .NET 10 SDK; passing a prebuilt DLL
-with `-DllPath` does not need the SDK.
+The PowerShell module lives in `src/psmodule/`. It is made of the
+module manifest `Omm.psd1`, the module script `Omm.psm1`, and a built
+`Omm.dll` placed beside them. Loading the module loads `Omm.dll` and
+registers three type accelerators, so PowerShell calls Omm types
+directly with `[Type]::Member` syntax. The only exported function is
+`Import-Omm`: it takes no arguments and does nothing; calling it exists
+only to trigger PowerShell module autoloading and register the
+accelerators. It requires PowerShell 7.6 or later because the library
+targets `net10.0`. Building `Omm.dll` needs the .NET 10 SDK.
 
 ## Install
 
-Run the installer from a repository checkout:
+Publish the library from a repository checkout:
 
 ```sh
-pwsh -NoProfile -File src/psmodule/install.ps1
+dotnet publish src/Omm/x.csproj -c Release -o /tmp/omm-publish
 ```
 
-The installer reads the version from `src/Omm/x.csproj`, checks that
-`src/psmodule/Omm.psd1` matches it, builds the library with
-`dotnet publish`, and installs it to `<ModulesPath>/Omm/<Version>/`.
-The installed folder contains `Omm.psd1`, `Omm.psm1`, `Omm.dll` (or
-a fallback `Omm.<hash8>.dll` when the DLL is locked), and
-`omm-module.json`. The installer also writes a single `Import-Module`
-block between `# >>> omm module >>>` and `# <<< omm module <<<` in
-the selected profile. Start a new shell after installing.
+Copy the three files into `Omm/0.1.0/` under a directory in
+`PSModulePath`. The version directory matches `ModuleVersion` in
+`Omm.psd1`.
 
-Do not import the repository copy directly:
+Windows (PowerShell):
 
-- `Import-Module src/psmodule/Omm.psd1` fails because no built
-  `Omm.dll` sits beside the manifest.
-- `Import-Module src/psmodule/Omm.psm1` fails because the Omm types
-  are not loaded.
+```powershell
+$dest = Join-Path $HOME 'Documents/PowerShell/Modules/Omm/0.1.0'
+dotnet publish src/Omm/x.csproj -c Release -o "$env:TEMP\omm-publish"
+$null = New-Item -ItemType Directory -Force -Path $dest
+Copy-Item "$env:TEMP\omm-publish\Omm.dll", `
+  src/psmodule/Omm.psd1, src/psmodule/Omm.psm1 -Destination $dest
+```
 
-Common options:
+Linux (sh):
 
-- `-ModulesPath <dir>` installs into another modules directory.
-- `-ProfileScope CurrentUserAllHosts` selects the all-hosts profile
-  (`profile.ps1`) instead of the current-host profile.
-- `-ProfilePath <file>` writes the block to an explicit profile file.
-- `-SkipProfile` does not add or keep a profile block; if an existing
-  installation records a profile, its Omm block is removed.
-- `-DllPath <file>` installs a prebuilt `Omm.dll` and skips building.
-- `-SkipBuild` skips building and requires `-DllPath`.
-- `-Configuration <name>` selects the configuration for
-  `dotnet publish`.
-- `-Force` overwrites an existing installation that does not match.
-- `-WhatIf` validates and runs prechecks without building or writing.
+```sh
+dest="$HOME/.local/share/powershell/Modules/Omm/0.1.0"
+dotnet publish src/Omm/x.csproj -c Release -o /tmp/omm-publish
+mkdir -p "$dest"
+cp /tmp/omm-publish/Omm.dll src/psmodule/Omm.psd1 \
+  src/psmodule/Omm.psm1 "$dest"
+```
 
-See `src/psmodule/README.md` for the exact option validation rules and
-option conflicts.
+Do not import the repository copy directly: `Import-Module
+src/psmodule/Omm.psd1` fails because no built `Omm.dll` sits beside
+the manifest.
+
+## Load
+
+Call `Import-Omm` once in each shell that needs Omm:
+
+```powershell
+Import-Omm
+```
+
+The function is exported by the module, so calling it loads the module
+from `PSModulePath` and registers the accelerators. Calling it again
+in the same session does nothing.
+
+To load Omm in every new shell, add `Import-Omm` to your profile
+(`$PROFILE`):
+
+```powershell
+Add-Content -Path $PROFILE -Value 'Import-Omm'
+```
 
 ## Type accelerators
 
-`Get-Command -Module Omm` returns nothing. That is normal because the
-module exports no functions.
+`Get-Command -Module Omm` lists only `Import-Omm`. That is normal.
 
 The module registers three type accelerators:
 
@@ -83,7 +97,9 @@ match the slice front matter. A plain slice created by `CreateSlice`
 rejects appends.
 
 ```powershell
-$root = Join-Path ([IO.Path]::GetTempPath()) 'omm-demo'
+$root = Join-Path ([IO.Path]::GetTempPath()) (
+  'omm-demo-' + [Guid]::NewGuid().ToString('N')
+)
 
 try {
   $null = [IO.Directory]::CreateDirectory(
@@ -111,7 +127,8 @@ try {
   "append: $appendError; identity: $($read.Meta.Identity)"
 }
 finally {
-  Remove-Item -LiteralPath $root -Recurse -Force
+  Remove-Item -LiteralPath $root -Recurse -Force `
+    -ErrorAction SilentlyContinue
 }
 ```
 
@@ -155,19 +172,26 @@ $parsed = [OmmSliceId]::TryParse($text)
 
 ## Uninstall
 
-Run the uninstaller from a repository checkout:
+Close every shell that loaded Omm, delete the `Omm` module directory
+under `<ModulesPath>`, and remove the `Import-Omm` line from your
+profile if you added one.
 
-```sh
-pwsh -NoProfile -File src/psmodule/install.ps1 -Uninstall
+Windows (PowerShell):
+
+```powershell
+Remove-Item -Recurse -Force (
+  Join-Path $HOME 'Documents/PowerShell/Modules/Omm'
+)
 ```
 
-Uninstall removes every installed version under `<ModulesPath>/Omm`
-and the profile block recorded in each version's `omm-module.json`
-marker. Close every shell that loaded Omm first: when a file is in use
-or a marker is invalid, uninstall exits with code 1 without changing
-anything. Running it again after a successful uninstall succeeds with
-no changes. Uninstall accepts only `-ModulesPath`, `-ProfilePath`,
-`-WhatIf`, and `-Confirm`.
+Linux (sh):
+
+```sh
+rm -rf "$HOME/.local/share/powershell/Modules/Omm"
+```
+
+On Windows a loaded `Omm.dll` locks the directory, so close the shells
+first. No other directory or module is touched.
 
 ## Next
 

@@ -2,57 +2,71 @@
 title: PowerShell 模块
 ---
 
-Omm 的 PowerShell 模块位于 `src/psmodule/`。它不导出任何函数：
-安装后会把 `Omm.dll` 和一个小的模块清单放在一起，并注册三个类型
-加速器，因此在 PowerShell 中可以直接用 `[Type]::Member` 调用 Omm
-类型。模块需要 PowerShell 7.6 或更高版本，因为库的目标框架是
-`net10.0`。安装时构建库需要 .NET 10 SDK；如果通过 `-DllPath` 传入
-预编译的 `Omm.dll`，则不需要 SDK。
+Omm 的 PowerShell 模块位于 `src/psmodule/`。它由模块清单
+`Omm.psd1`、模块脚本 `Omm.psm1` 以及放在二者旁边的构建产物
+`Omm.dll` 组成。加载模块会加载 `Omm.dll` 并注册三个类型加速器，
+因此在 PowerShell 中可以直接用 `[Type]::Member` 调用 Omm 类型。
+模块唯一导出的函数是 `Import-Omm`：它不接受参数，也不做任何事；
+调用它只是用来触发 PowerShell 自动加载模块并注册类型加速器。模块
+需要 PowerShell 7.6 或更高版本，因为库的目标框架是 `net10.0`。
+构建 `Omm.dll` 需要 .NET 10 SDK。
 
 ## 安装
 
-在仓库的检出目录中运行安装脚本：
+在仓库的检出目录中发布库：
 
 ```sh
-pwsh -NoProfile -File src/psmodule/install.ps1
+dotnet publish src/Omm/x.csproj -c Release -o /tmp/omm-publish
 ```
 
-安装脚本会读取 `src/Omm/x.csproj` 中的版本号，检查
-`src/psmodule/Omm.psd1` 是否与之匹配，然后执行 `dotnet publish`
-构建库，并把模块安装到 `<ModulesPath>/Omm/<Version>/`。安装目录
-包含 `Omm.psd1`、`Omm.psm1`、`Omm.dll`（目标 DLL 被占用时改为
-`Omm.<hash8>.dll`）以及 `omm-module.json`。安装脚本还会在选定的
-profile 中写入一个位于 `# >>> omm module >>>` 与
-`# <<< omm module <<<` 之间的 `Import-Module` 块。安装完成后请新开
-一个 shell。
+把三个文件复制到 `PSModulePath` 下某个模块目录的
+`Omm/0.1.0/` 中。版本目录与 `Omm.psd1` 中的 `ModuleVersion`
+一致。
 
-不要直接导入仓库中的副本：
+Windows（PowerShell）：
 
-- `Import-Module src/psmodule/Omm.psd1` 会失败，因为清单旁没有
-  构建好的 `Omm.dll`。
-- `Import-Module src/psmodule/Omm.psm1` 会失败，因为 Omm 类型尚未
-  加载。
+```powershell
+$dest = Join-Path $HOME 'Documents/PowerShell/Modules/Omm/0.1.0'
+dotnet publish src/Omm/x.csproj -c Release -o "$env:TEMP\omm-publish"
+$null = New-Item -ItemType Directory -Force -Path $dest
+Copy-Item "$env:TEMP\omm-publish\Omm.dll", `
+  src/psmodule/Omm.psd1, src/psmodule/Omm.psm1 -Destination $dest
+```
 
-常用选项：
+Linux（sh）：
 
-- `-ModulesPath <dir>`：安装到其他模块目录。
-- `-ProfileScope CurrentUserAllHosts`：写入所有主机共用的
-  profile（`profile.ps1`），而不是当前主机的 profile。
-- `-ProfilePath <file>`：把块写入指定的 profile 文件。
-- `-SkipProfile`：不添加也不保留 profile 块；已有安装记录了 profile
-  时，会移除其中的 Omm 块。
-- `-DllPath <file>`：安装预编译的 `Omm.dll` 并跳过构建。
-- `-SkipBuild`：跳过构建，需要同时传入 `-DllPath`。
-- `-Configuration <name>`：`dotnet publish` 使用的配置。
-- `-Force`：覆盖不匹配的已有安装。
-- `-WhatIf`：只做校验和预检查，不构建也不写入。
+```sh
+dest="$HOME/.local/share/powershell/Modules/Omm/0.1.0"
+dotnet publish src/Omm/x.csproj -c Release -o /tmp/omm-publish
+mkdir -p "$dest"
+cp /tmp/omm-publish/Omm.dll src/psmodule/Omm.psd1 \
+  src/psmodule/Omm.psm1 "$dest"
+```
 
-各选项的确切校验规则和选项冲突见 `src/psmodule/README.md`。
+不要直接导入仓库中的副本：`Import-Module src/psmodule/Omm.psd1`
+会失败，因为清单旁没有构建好的 `Omm.dll`。
+
+## 加载
+
+在每个需要 Omm 的 shell 中调用一次 `Import-Omm`：
+
+```powershell
+Import-Omm
+```
+
+该函数由模块导出，因此调用它会从 `PSModulePath` 加载模块并注册
+类型加速器。在同一会话中再次调用不会产生任何效果。
+
+如果希望每个新 shell 都自动加载 Omm，可以把 `Import-Omm` 加入
+profile（`$PROFILE`）：
+
+```powershell
+Add-Content -Path $PROFILE -Value 'Import-Omm'
+```
 
 ## 类型加速器
 
-`Get-Command -Module Omm` 返回为空。这是正常的，因为模块不导出
-任何函数。
+`Get-Command -Module Omm` 只列出 `Import-Omm`。这是正常的。
 
 模块注册三个类型加速器：
 
@@ -78,7 +92,9 @@ BOM 会成为 slice 正文的一部分。只有追加模式的 slice 接受追�
 `CreateSlice` 创建的普通 slice 会拒绝追加。
 
 ```powershell
-$root = Join-Path ([IO.Path]::GetTempPath()) 'omm-demo'
+$root = Join-Path ([IO.Path]::GetTempPath()) (
+  'omm-demo-' + [Guid]::NewGuid().ToString('N')
+)
 
 try {
   $null = [IO.Directory]::CreateDirectory(
@@ -106,7 +122,8 @@ try {
   "append: $appendError; identity: $($read.Meta.Identity)"
 }
 finally {
-  Remove-Item -LiteralPath $root -Recurse -Force
+  Remove-Item -LiteralPath $root -Recurse -Force `
+    -ErrorAction SilentlyContinue
 }
 ```
 
@@ -148,17 +165,25 @@ $parsed = [OmmSliceId]::TryParse($text)
 
 ## 卸载
 
-在仓库的检出目录中运行卸载脚本：
+先关闭所有加载过 Omm 的 shell，再删除 `<ModulesPath>` 下的 `Omm`
+模块目录；如果曾在 profile 中加入 `Import-Omm`，把它一并删掉。
 
-```sh
-pwsh -NoProfile -File src/psmodule/install.ps1 -Uninstall
+Windows（PowerShell）：
+
+```powershell
+Remove-Item -Recurse -Force (
+  Join-Path $HOME 'Documents/PowerShell/Modules/Omm'
+)
 ```
 
-卸载会删除 `<ModulesPath>/Omm` 下的所有已安装版本，以及每个版本
-的 `omm-module.json` 标记中记录的 profile 块。请先关闭所有加载过
-Omm 的 shell：如果有文件被占用或标记无效，卸载会以退出码 1 退出
-且不做任何改动。卸载成功后再运行一次会成功且不产生任何变化。
-卸载只接受 `-ModulesPath`、`-ProfilePath`、`-WhatIf` 和 `-Confirm`。
+Linux（sh）：
+
+```sh
+rm -rf "$HOME/.local/share/powershell/Modules/Omm"
+```
+
+在 Windows 上，已加载的 `Omm.dll` 会锁住目录，所以要先关闭这些
+shell。卸载不会触碰其他目录或模块。
 
 ## 下一步
 
