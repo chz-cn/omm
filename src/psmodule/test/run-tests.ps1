@@ -17,6 +17,7 @@ param(
   [string]$WorkerCasesJson = '',
   [string]$BaseDllPath = '',
   [string]$LockDllPath = '',
+  [string]$NextDllPath = '',
   [string]$BaseInstalledPath = ''
 )
 
@@ -38,6 +39,7 @@ $script:ResultPath = ''
 $script:CaseNote = ''
 $script:BaseInstalled = ''
 $script:BaseFallbackInstalled = ''
+$script:NextDll = ''
 
 $script:RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 $script:PsmoduleDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -46,6 +48,9 @@ $script:RepoPsd1 = Join-Path $script:PsmoduleDir 'Omm.psd1'
 $script:RepoPsm1 = Join-Path $script:PsmoduleDir 'Omm.psm1'
 $script:Readme = Join-Path $script:PsmoduleDir 'README.md'
 $script:Csproj = Join-Path $script:RepoRoot 'src/Omm/x.csproj'
+$script:ModuleVersion = [string](
+  Import-PowerShellDataFile -LiteralPath $script:RepoPsd1
+).ModuleVersion
 $script:TestRoot = Join-Path ([IO.Path]::GetTempPath()) (
   'omm-psmodule-tests-' + [Guid]::NewGuid().ToString('N')
 )
@@ -298,7 +303,7 @@ function Invoke-Install {
   $tokens = [Collections.Generic.List[string]]::new()
   $tokens.Add("'" + $ScriptPath.Replace("'", "''") + "'")
   foreach ($argument in $Arguments) {
-    if ($argument -match '^-[A-Za-z][A-Za-z0-9]*$') {
+    if ($argument -match '^-[A-Za-z][A-Za-z0-9]*(:(\$true|\$false))?$') {
       $tokens.Add($argument)
     }
     else {
@@ -605,7 +610,7 @@ function New-CaseDir {
 
 function Copy-BaseInstalled {
   param([string]$ModulesPath)
-  $target = Join-Path (Join-Path $ModulesPath 'Omm') '0.1.0'
+  $target = Join-Path (Join-Path $ModulesPath 'Omm') $script:ModuleVersion
   $null = [IO.Directory]::CreateDirectory($target)
   Copy-Item -Path (Join-Path $script:BaseInstalled '*') `
     -Destination $target -Recurse -Force
@@ -704,7 +709,7 @@ function New-FallbackInstalled {
   param([string]$Name)
   $caseDir = New-CaseDir $Name
   $modules = Join-Path $caseDir 'Modules'
-  $target = Join-Path (Join-Path $modules 'Omm') '0.1.0'
+  $target = Join-Path (Join-Path $modules 'Omm') $script:ModuleVersion
   $null = [IO.Directory]::CreateDirectory($target)
   $fixture = Get-FallbackFixture
   Copy-Item -Path (Join-Path $fixture '*') `
@@ -741,13 +746,24 @@ function New-FallbackInstalled {
   }
 }
 
+function Get-NextTestVersion {
+  param([string]$VersionText)
+  $parts = @($VersionText.Split('.'))
+  $minor = [int]$parts[1] + 1
+  $parts[1] = [string]$minor
+  return ($parts -join '.')
+}
+
 function New-RepoCopy {
   param(
     [string]$Name,
-    [string]$VersionText = '0.1.0',
+    [string]$VersionText = '',
     [string]$Psd1Version = $null,
     [scriptblock]$MutatePsd1 = $null
   )
+  if ([string]::IsNullOrEmpty($VersionText)) {
+    $VersionText = $script:ModuleVersion
+  }
   $root = Join-Path $script:TestRoot $Name
   $srcPsmodule = Join-Path $root 'src/psmodule'
   $srcOmm = Join-Path $root 'src/Omm'
@@ -791,6 +807,8 @@ function New-RepoCopy {
     Script = (Join-Path $srcPsmodule 'install.ps1')
   }
 }
+
+$script:NextVersion = Get-NextTestVersion -VersionText $script:ModuleVersion
 
 $script:CaseGroups = [Collections.Generic.List[object]]::new()
 $script:CaseGroups.Add(@(
@@ -843,11 +861,23 @@ $script:CaseGroups.Add(@(
   'install: reuse rejects different DLL and changed files'
   'version: four-part numeric version is accepted'
 ))
+$script:CaseGroups.Add(@(
+  'profile: reinstall with another profile moves the block'
+  'profile: SkipProfile reinstall removes the recorded block'
+  'profile: aliased profile path keeps block on reinstall'
+  'profile: invalid marker and recorded path skip cleanup'
+  'install: versions coexist across an upgrade'
+  'defaults: CurrentUserAllHosts scope uses isolated profile'
+  'install: symlinked Omm module directory is rejected'
+  'version: PowerShellVersion must be 7.6 or later'
+  'whatif: explicit false still performs the install'
+))
 
 if ($script:WorkerMode) {
   $script:TestRoot = $WorkerRoot
   $script:BaseDll = $BaseDllPath
   $script:LockDll = $LockDllPath
+  $script:NextDll = $NextDllPath
   $script:BaseInstalled = $BaseInstalledPath
   $script:BaseHash = Get-TestSha256 $script:BaseDll
   $script:LockHash = Get-TestSha256 $script:LockDll
@@ -863,6 +893,7 @@ else {
   $setupError = $null
   $basePublish = $null
   $lockPublish = $null
+  $nextPublish = $null
   try {
     $baseOut = Join-Path $script:TestRoot 'publish-base'
     $lockOut = Join-Path $script:TestRoot 'publish-lock'
@@ -890,7 +921,9 @@ else {
     if ($bootstrap.ExitCode -ne 0) {
       throw "bootstrap install failed: $($bootstrap.Output)"
     }
-    $script:BaseInstalled = Join-Path $installedRoot 'Omm/0.1.0'
+    $script:BaseInstalled = Join-Path (Join-Path $installedRoot 'Omm') (
+      $script:ModuleVersion
+    )
     if (-not [IO.Directory]::Exists($script:BaseInstalled)) {
       throw "bootstrap install missing: $script:BaseInstalled"
     }
@@ -900,6 +933,21 @@ else {
       throw "publish lock failed: $($lockResult.Output)"
     }
     $script:LockDll = Join-Path $lockOut 'Omm.dll'
+    $nextOut = Join-Path $script:TestRoot 'publish-next'
+    $nextPublish = Start-AsyncProcess -FilePath 'dotnet' -Arguments @(
+      'publish', $script:Csproj, '-c', 'Release', '-o', $nextOut,
+      '--nologo', '--no-restore',
+      "-p:Version=$($script:NextVersion)"
+    )
+    $nextResult = Wait-AsyncProcess $nextPublish
+    $nextPublish = $null
+    if ($nextResult.ExitCode -ne 0) {
+      throw "publish next failed: $($nextResult.Output)"
+    }
+    $script:NextDll = Join-Path $nextOut 'Omm.dll'
+    if (-not [IO.File]::Exists($script:NextDll)) {
+      throw "publish next missing DLL: $($script:NextDll)"
+    }
     $script:BaseHash = Get-TestSha256 $script:BaseDll
     $script:LockHash = Get-TestSha256 $script:LockDll
     if ($script:BaseHash -ceq $script:LockHash) {
@@ -912,6 +960,7 @@ else {
   finally {
     Stop-AsyncProcess $basePublish
     Stop-AsyncProcess $lockPublish
+    Stop-AsyncProcess $nextPublish
     Stop-LockLocker
   }
   if ($null -ne $setupError) {
@@ -948,6 +997,8 @@ else {
         $script:BaseDll
         '-LockDllPath'
         $script:LockDll
+        '-NextDllPath'
+        $script:NextDll
         '-BaseInstalledPath'
         $script:BaseInstalled
       )
@@ -1172,7 +1223,7 @@ try {
     )
     Assert-Success $result 'install with real dotnet publish'
 
-    $target = Join-Path (Join-Path $modules 'Omm') '0.1.0'
+    $target = Join-Path (Join-Path $modules 'Omm') $script:ModuleVersion
     $psd1 = Join-Path $target 'Omm.psd1'
     $psm1 = Join-Path $target 'Omm.psm1'
     $dll = Join-Path $target 'Omm.dll'
@@ -1185,7 +1236,9 @@ try {
     Assert-Equal $psm1Hash $repoPsm1Hash 'psm1 verbatim'
 
     $installedData = Import-PowerShellDataFile -LiteralPath $psd1
-    Assert-Equal $installedData.ModuleVersion '0.1.0' 'installed ModuleVersion'
+    Assert-Equal $installedData.ModuleVersion (
+      $script:ModuleVersion
+    ) 'installed ModuleVersion'
     Assert-Equal (
       (@($installedData.RequiredAssemblies)) -join ','
     ) 'Omm.dll' 'installed RequiredAssemblies'
@@ -1204,7 +1257,7 @@ try {
     $marker = Read-MarkerData $markerPath
     Assert-Equal ([long]$marker['schema']) 1 'marker schema'
     Assert-Equal $marker['module'] 'Omm' 'marker module'
-    Assert-Equal $marker['version'] '0.1.0' 'marker version'
+    Assert-Equal $marker['version'] $script:ModuleVersion 'marker version'
     $guid = [Guid]::Empty
     Assert-True (
       [Guid]::TryParse([string]$marker['installId'], [ref]$guid) -and
@@ -1535,7 +1588,9 @@ Write-Output 'force-ok'
     )
     $first = Invoke-Install -ScriptPath $copy.Script -Arguments $copyArgs
     Assert-Success $first 'install from repo copy'
-    $copyTarget = Join-Path (Join-Path $copyMods 'Omm') '0.1.0'
+    $copyTarget = Join-Path (Join-Path $copyMods 'Omm') (
+      $script:ModuleVersion
+    )
     $copyPsm1 = Join-Path $copyTarget 'Omm.psm1'
     $copyPsd1 = Join-Path $copyTarget 'Omm.psd1'
     $psm1Before = Get-TestSha256 $copyPsm1
@@ -1598,7 +1653,7 @@ Write-Output 'force-ok'
     )
     $failed = Invoke-Install -ScriptPath $copy.Script -Arguments $copyArgs
     Assert-Failure $failed 'broken psm1 fails self-check'
-    $target = Join-Path (Join-Path $copyMods 'Omm') '0.1.0'
+    $target = Join-Path (Join-Path $copyMods 'Omm') $script:ModuleVersion
     $marker = Join-Path $target 'omm-module.json'
     Assert-True (
       -not (Test-Path -LiteralPath $marker)
@@ -1647,7 +1702,9 @@ Write-Output 'force-ok'
 
     $linkCase = New-CaseDir 'install-symlink-child'
     $linkMods = Join-Path $linkCase 'Modules'
-    $linkTargetDir = Join-Path (Join-Path $linkMods 'Omm') '0.1.0'
+    $linkTargetDir = Join-Path (Join-Path $linkMods 'Omm') (
+      $script:ModuleVersion
+    )
     $null = [IO.Directory]::CreateDirectory($linkTargetDir)
     $outside = Join-Path $linkCase 'outside.txt'
     [IO.File]::WriteAllText($outside, 'outside')
@@ -1696,7 +1753,7 @@ Write-Output 'force-ok'
     )
     Assert-Success $install 'install before uninstall'
     Assert-True (
-      Test-Path -LiteralPath (Join-Path $modules 'Omm/0.1.0/Omm.dll')
+      Test-Path -LiteralPath (Join-Path $installed.Target 'Omm.dll')
     ) 'module installed'
     $withBlock = Read-Utf8Text $profile
     Assert-True (
@@ -1922,7 +1979,7 @@ Write-Output 'force-ok'
   Invoke-TestCase 'uninstall: rejects bad markers and unknown files' {
     $caseA = New-CaseDir 'uninstall-no-marker'
     $modsA = Join-Path $caseA 'Modules'
-    $targetA = Join-Path (Join-Path $modsA 'Omm') '0.1.0'
+    $targetA = Join-Path (Join-Path $modsA 'Omm') $script:ModuleVersion
     $null = [IO.Directory]::CreateDirectory($targetA)
     [IO.File]::WriteAllText((Join-Path $targetA 'Omm.psd1'), '@{}')
     [IO.File]::WriteAllText((Join-Path $targetA 'Omm.psm1'), '')
@@ -2345,7 +2402,9 @@ Write-Output 'force-ok'
       '-DllPath', $script:BaseDll
     )
     Assert-Success $res 'install with special module and profile paths'
-    $psd1 = Join-Path (Join-Path (Join-Path $modules 'Omm') '0.1.0') 'Omm.psd1'
+    $psd1 = Join-Path (
+      Join-Path (Join-Path $modules 'Omm') $script:ModuleVersion
+    ) 'Omm.psd1'
     $expected = (Get-ExpectedBlock -Psd1Path $psd1) + "`n"
     $text = Read-Utf8Text $profile
     Assert-Equal $text $expected 'block escapes quotes and keeps CJK'
@@ -2526,7 +2585,9 @@ Write-Output 'force-ok'
   }
 
   Invoke-TestCase 'version: manifest and DLL mismatches are rejected' {
-    $copyA = New-RepoCopy -Name 'version-psd1-mismatch' -VersionText '0.2.0'
+    $copyA = New-RepoCopy `
+      -Name 'version-psd1-mismatch' `
+      -VersionText $script:NextVersion
     $modsA = Join-Path $copyA.Root 'Modules'
     $resA = Invoke-Install -ScriptPath $copyA.Script -Arguments @(
       '-ModulesPath', $modsA,
@@ -2541,8 +2602,8 @@ Write-Output 'force-ok'
 
     $copyB = New-RepoCopy `
       -Name 'version-dll-mismatch' `
-      -VersionText '0.2.0' `
-      -Psd1Version '0.2.0'
+      -VersionText $script:NextVersion `
+      -Psd1Version $script:NextVersion
     $modsB = Join-Path $copyB.Root 'Modules'
     $resB = Invoke-Install -ScriptPath $copyB.Script -Arguments @(
       '-ModulesPath', $modsB,
@@ -2550,20 +2611,28 @@ Write-Output 'force-ok'
       '-DllPath', $script:BaseDll
     )
     Assert-Failure $resB 'DLL version mismatch rejected'
-    Assert-Contains $resB.StdErr '0.2.0' 'DLL mismatch names expected version'
+    Assert-Contains $resB.StdErr (
+      $script:NextVersion
+    ) 'DLL mismatch names expected version'
     Assert-True (
       -not (Test-Path -LiteralPath (Join-Path $modsB 'Omm'))
     ) 'nothing written on DLL mismatch'
 
     $originalCsproj = [IO.File]::ReadAllText($script:Csproj)
-    $versionTag = '<Version>0.1.0</Version>'
+    $versionTag = "<Version>$($script:ModuleVersion)</Version>"
     Assert-Contains $originalCsproj $versionTag 'original csproj untouched'
     $originalData = Import-PowerShellDataFile -LiteralPath $script:RepoPsd1
-    Assert-Equal $originalData.ModuleVersion '0.1.0' 'original psd1 untouched'
+    Assert-Equal $originalData.ModuleVersion (
+      $script:ModuleVersion
+    ) 'original psd1 untouched'
   }
 
   Invoke-TestCase 'version: prerelease and build metadata are rejected' {
-    foreach ($bad in @('0.2.0-rc.1', '0.2.0+build.5')) {
+    $badVersions = @(
+      ($script:NextVersion + '-rc.1')
+      ($script:NextVersion + '+build.5')
+    )
+    foreach ($bad in $badVersions) {
       $name = 'version-bad-' + ($bad -replace '[^0-9a-zA-Z]', '-')
       $copy = New-RepoCopy -Name $name -VersionText $bad
       $mods = Join-Path $copy.Root 'Modules'
@@ -2579,10 +2648,12 @@ Write-Output 'force-ok'
   }
 
   Invoke-TestCase 'version: out-of-range version segment is rejected' {
+    $baseParts = @($script:ModuleVersion.Split('.'))
+    $overflowVersion = (@($baseParts[0..2]) -join '.') + '.99999999999'
     $copy = New-RepoCopy `
       -Name 'version-overflow' `
-      -VersionText '0.1.0.99999999999' `
-      -Psd1Version '0.1.0.99999999999'
+      -VersionText $overflowVersion `
+      -Psd1Version $overflowVersion
     $mods = Join-Path $copy.Root 'Modules'
     $res = Invoke-Install -ScriptPath $copy.Script -Arguments @(
       '-ModulesPath', $mods, '-SkipProfile', '-DllPath', $script:BaseDll
@@ -2646,22 +2717,26 @@ Write-Output 'force-ok'
   }
 
   Invoke-TestCase 'version: four-part numeric version is accepted' {
+    $fourPart = $script:ModuleVersion
+    if (@($fourPart.Split('.')).Count -eq 3) {
+      $fourPart = $fourPart + '.0'
+    }
     $copy = New-RepoCopy `
       -Name 'version-four-part' `
-      -VersionText '0.1.0.0' `
-      -Psd1Version '0.1.0.0'
+      -VersionText $fourPart `
+      -Psd1Version $fourPart
     $mods = Join-Path $copy.Root 'Modules'
     $res = Invoke-Install -ScriptPath $copy.Script -Arguments @(
       '-ModulesPath', $mods, '-SkipProfile', '-DllPath', $script:BaseDll
     )
     Assert-Success $res 'four-part version install succeeds'
-    $target = Join-Path (Join-Path $mods 'Omm') '0.1.0.0'
+    $target = Join-Path (Join-Path $mods 'Omm') $fourPart
     Assert-True (
       Test-Path -LiteralPath (Join-Path $target 'Omm.dll')
-    ) 'installed under 0.1.0.0'
+    ) "installed under $fourPart"
     $installedPsd1 = Join-Path $target 'Omm.psd1'
     $data = Import-PowerShellDataFile -LiteralPath $installedPsd1
-    Assert-Equal $data.ModuleVersion '0.1.0.0' 'four-part ModuleVersion'
+    Assert-Equal $data.ModuleVersion $fourPart 'four-part ModuleVersion'
   }
 
   Invoke-TestCase 'readme: runnable examples match expected output' {
@@ -2878,6 +2953,665 @@ Write-Output 'force-ok'
     Assert-Success $big 'large stdout and stderr complete'
     Assert-True ($big.StdOut.Length -ge 200000) 'large stdout captured'
     Assert-True ($big.StdErr.Length -ge 200000) 'large stderr captured'
+  }
+
+  Invoke-TestCase 'profile: reinstall with another profile moves the block' {
+    $installed = New-InstalledCase 'profile-switch'
+    $profileA = Join-Path $installed.Dir 'profile-a.ps1'
+    $profileB = Join-Path $installed.Dir 'profile-b.ps1'
+    $originalA = "# profile A`nSet-Alias a Get-ChildItem`n"
+    $originalB = "# profile B`nWrite-Output 'b'`n"
+    [IO.File]::WriteAllText(
+      $profileA,
+      $originalA,
+      [Text.UTF8Encoding]::new($false)
+    )
+    [IO.File]::WriteAllText(
+      $profileB,
+      $originalB,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $block = Get-ExpectedBlock -Psd1Path $installed.Psd1
+
+    $first = Invoke-ProfileInstall $installed $profileA
+    Assert-Success $first 'install with profile A'
+    Assert-Equal (
+      Read-Utf8Text $profileA
+    ) ($originalA + "`n" + $block + "`n") 'profile A got the block'
+    $markerBefore = Read-MarkerData $installed.Marker
+    Assert-Equal $markerBefore['profilePath'] $profileA 'marker records A'
+
+    $second = Invoke-ProfileInstall $installed $profileB
+    Assert-Success $second 'reinstall with profile B'
+    Assert-Contains $second.StdOut (
+      "Removed Omm block from previous profile: $profileA"
+    ) 'reinstall output reports A cleanup'
+    Assert-Contains $second.StdOut (
+      "Profile configured: $profileB"
+    ) 'reinstall output names B'
+    Assert-Equal (
+      Read-Utf8Text $profileA
+    ) $originalA 'profile A restored exactly'
+    Assert-Equal (
+      Read-Utf8Text $profileB
+    ) ($originalB + "`n" + $block + "`n") 'profile B got the block'
+    $profileAText = Read-Utf8Text $profileA
+    Assert-True (
+      -not $profileAText.Contains('# >>> omm module >>>')
+    ) 'profile A has no Omm marker left'
+    $markerAfter = Read-MarkerData $installed.Marker
+    Assert-Equal $markerAfter['profilePath'] $profileB 'marker records B'
+    Assert-Equal $markerAfter['installId'] (
+      $markerBefore['installId']
+    ) 'installId kept on profile switch'
+
+    $uninstall = Invoke-Install -Arguments @(
+      '-Uninstall', '-ModulesPath', $installed.Modules
+    )
+    Assert-Success $uninstall 'uninstall after profile switch'
+    Assert-Contains $uninstall.StdOut (
+      "Removed Omm block from profile: $profileB"
+    ) 'uninstall removes B block'
+    Assert-Equal (
+      Read-Utf8Text $profileB
+    ) $originalB 'profile B restored exactly'
+    Assert-Equal (
+      Read-Utf8Text $profileA
+    ) $originalA 'profile A still original'
+    Assert-True (
+      -not (Test-Path -LiteralPath (Join-Path $installed.Modules 'Omm'))
+    ) 'module directory removed after switch uninstall'
+  }
+
+  Invoke-TestCase 'profile: SkipProfile reinstall removes the recorded block' {
+    $installed = New-InstalledCase 'skip-profile-remove'
+    $profile = Join-Path $installed.Dir 'profile.ps1'
+    $original = "# skip profile`nSet-Alias ll Get-ChildItem`n"
+    [IO.File]::WriteAllText(
+      $profile,
+      $original,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $first = Invoke-ProfileInstall $installed $profile
+    Assert-Success $first 'install with profile'
+    $block = Get-ExpectedBlock -Psd1Path $installed.Psd1
+    Assert-Equal (
+      Read-Utf8Text $profile
+    ) ($original + "`n" + $block + "`n") 'profile got the block'
+    $markerBefore = [IO.File]::ReadAllText($installed.Marker)
+    $markerDataBefore = Read-MarkerData $installed.Marker
+    Assert-Equal (
+      $markerDataBefore['profilePath']
+    ) $profile 'marker records profile'
+
+    $skipArgs = @(
+      '-ModulesPath', $installed.Modules,
+      '-DllPath', $script:BaseDll,
+      '-SkipProfile'
+    )
+    $second = Invoke-Install -Arguments $skipArgs
+    Assert-Success $second 'reinstall with SkipProfile'
+    Assert-Contains $second.StdOut (
+      "Removed Omm block from previous profile: $profile"
+    ) 'SkipProfile output reports old block removal'
+    Assert-Contains $second.StdOut (
+      'Profile not modified (-SkipProfile).'
+    ) 'SkipProfile output says profile unchanged'
+    Assert-Equal (
+      Read-Utf8Text $profile
+    ) $original 'profile restored to original'
+    $markerAfter = Read-MarkerData $installed.Marker
+    Assert-True (
+      $null -eq $markerAfter['profilePath']
+    ) 'marker profilePath cleared'
+    Assert-Equal $markerAfter['installId'] (
+      $markerDataBefore['installId']
+    ) 'installId kept on SkipProfile'
+    $markerCleared = [IO.File]::ReadAllText($installed.Marker)
+    Assert-True (
+      $markerCleared -ne $markerBefore
+    ) 'marker rewritten without profile'
+
+    $third = Invoke-Install -Arguments $skipArgs
+    Assert-Success $third 'repeat SkipProfile reinstall'
+    Assert-True (
+      -not $third.StdOut.Contains('Removed Omm block')
+    ) 'repeat SkipProfile removes no block'
+    Assert-Equal (
+      [IO.File]::ReadAllText($installed.Marker)
+    ) $markerCleared 'cleared marker unchanged on repeat'
+    Assert-Equal (
+      Read-Utf8Text $profile
+    ) $original 'profile still original on repeat'
+
+    $uninstall = Invoke-Install -Arguments @(
+      '-Uninstall', '-ModulesPath', $installed.Modules
+    )
+    Assert-Success $uninstall 'uninstall after SkipProfile'
+    Assert-True (
+      -not $uninstall.StdOut.Contains('Removed Omm block from profile')
+    ) 'uninstall has no profile block to remove'
+    Assert-Equal (
+      Read-Utf8Text $profile
+    ) $original 'profile untouched by uninstall'
+    Assert-True (
+      -not (Test-Path -LiteralPath (Join-Path $installed.Modules 'Omm'))
+    ) 'module removed after SkipProfile uninstall'
+  }
+
+  Invoke-TestCase 'profile: aliased profile path keeps block on reinstall' {
+    $installed = New-InstalledCase 'profile-alias'
+    $realDir = Join-Path $installed.Dir 'real-profile'
+    $null = [IO.Directory]::CreateDirectory($realDir)
+    $target = Join-Path $realDir 'profile.ps1'
+    $original = "# alias target`nSet-Alias ll Get-ChildItem`n"
+    [IO.File]::WriteAllText(
+      $target,
+      $original,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $aliasDir = Join-Path $installed.Dir 'alias-profile'
+    $created = $false
+    foreach ($kind in @('Junction', 'SymbolicLink')) {
+      try {
+        $null = New-Item -ItemType $kind -Path $aliasDir `
+          -Target $realDir -ErrorAction Stop
+        $created = $true
+        break
+      }
+      catch {
+        $created = $false
+      }
+    }
+    if (-not $created) {
+      $script:CaseNote = 'skipped: symbolic links unavailable'
+      return
+    }
+    try {
+      $alias = Join-Path $aliasDir 'profile.ps1'
+      $block = Get-ExpectedBlock -Psd1Path $installed.Psd1
+      $expected = $original + "`n" + $block + "`n"
+      $first = Invoke-ProfileInstall $installed $alias
+      Assert-Success $first 'install through alias'
+      Assert-Equal (
+        Read-Utf8Text $target
+      ) $expected 'alias install writes target block'
+      $markerFirst = Read-MarkerData $installed.Marker
+      Assert-Equal (
+        $markerFirst['profilePath']
+      ) $alias 'marker records alias path'
+
+      $second = Invoke-ProfileInstall $installed $target
+      Assert-Success $second 'reuse install with real profile path'
+      Assert-True (
+        -not $second.StdOut.Contains('Removed Omm block')
+      ) 'alias reinstall reports no block removal'
+      Assert-Contains $second.StdOut (
+        "Profile configured: $target"
+      ) 'real path reinstall names profile'
+      Assert-Equal (
+        Read-Utf8Text $target
+      ) $expected 'reuse reinstall keeps block'
+      $markerSecond = Read-MarkerData $installed.Marker
+      Assert-Equal (
+        $markerSecond['profilePath']
+      ) $target 'marker records real path'
+
+      $bytesBefore = [Convert]::ToHexString(
+        [IO.File]::ReadAllBytes($target)
+      )
+      $third = Invoke-ProfileInstall $installed $target
+      Assert-Success $third 'repeat real path install'
+      Assert-Equal (
+        [Convert]::ToHexString([IO.File]::ReadAllBytes($target))
+      ) $bytesBefore 'repeat real path install is idempotent'
+
+      $aliasMarker = Read-MarkerData $installed.Marker
+      $aliasMarker['profilePath'] = $alias
+      $aliasMarkerText = ($aliasMarker | ConvertTo-Json -Depth 4).Replace(
+        "`r`n", "`n"
+      ) + "`n"
+      [IO.File]::WriteAllText(
+        $installed.Marker,
+        $aliasMarkerText,
+        [Text.UTF8Encoding]::new($false)
+      )
+      $forced = Invoke-Install -Arguments @(
+        '-ModulesPath', $installed.Modules,
+        '-ProfilePath', $target,
+        '-DllPath', $script:BaseDll,
+        '-Force'
+      )
+      Assert-Success $forced 'force install with real profile path'
+      Assert-True (
+        -not $forced.StdOut.Contains('Removed Omm block')
+      ) 'force reinstall reports no block removal'
+      Assert-Equal (
+        Read-Utf8Text $target
+      ) $expected 'force reinstall keeps block'
+      $beginCount = [regex]::Matches(
+        (Read-Utf8Text $target),
+        [regex]::Escape('# >>> omm module >>>')
+      ).Count
+      Assert-Equal $beginCount 1 'one block after force reinstall'
+      $markerForced = Read-MarkerData $installed.Marker
+      Assert-Equal (
+        $markerForced['profilePath']
+      ) $target 'force marker records real path'
+    }
+    finally {
+      if ([IO.Directory]::Exists($aliasDir)) {
+        try {
+          [IO.Directory]::Delete($aliasDir, $false)
+        }
+        catch {
+        }
+      }
+    }
+  }
+
+  Invoke-TestCase 'profile: invalid marker and recorded path skip cleanup' {
+    $corrupt = New-InstalledCase 'profile-corrupt-marker'
+    $corruptProfile = Join-Path $corrupt.Dir 'profile.ps1'
+    $corruptOriginal = "# corrupt marker`nSet-Alias ll Get-ChildItem`n"
+    $block = Get-ExpectedBlock -Psd1Path $corrupt.Psd1
+    [IO.File]::WriteAllText(
+      $corruptProfile,
+      $corruptOriginal + "`n" + $block + "`n",
+      [Text.UTF8Encoding]::new($false)
+    )
+    $profileBefore = [Convert]::ToHexString(
+      [IO.File]::ReadAllBytes($corruptProfile)
+    )
+    [IO.File]::WriteAllText(
+      $corrupt.Marker,
+      'not a valid marker',
+      [Text.UTF8Encoding]::new($false)
+    )
+    $corruptSecond = Invoke-Install -Arguments @(
+      '-ModulesPath', $corrupt.Modules,
+      '-ProfilePath', $corruptProfile,
+      '-DllPath', $script:BaseDll,
+      '-Force'
+    )
+    Assert-Success $corruptSecond 'force install with corrupt marker'
+    Assert-Contains $corruptSecond.Output (
+      'Existing module marker is invalid'
+    ) 'corrupt marker warning names marker'
+    Assert-Equal (
+      [Convert]::ToHexString([IO.File]::ReadAllBytes($corruptProfile))
+    ) $profileBefore 'corrupt marker leaves profile untouched'
+    $repaired = Read-MarkerData $corrupt.Marker
+    Assert-Equal (
+      $repaired['profilePath']
+    ) $corruptProfile 'force install rewrites valid marker'
+
+    $badInstalled = New-InstalledCase 'profile-bad-path'
+    $sentinel = Join-Path $badInstalled.Dir 'keep.txt'
+    [IO.File]::WriteAllText(
+      $sentinel,
+      'keep',
+      [Text.UTF8Encoding]::new($false)
+    )
+    $badPaths = @(
+      @{ Name = 'dir'; Path = $badInstalled.Dir }
+      @{ Name = 'root'; Path = [IO.Path]::GetPathRoot($badInstalled.Dir) }
+    )
+    foreach ($case in $badPaths) {
+      $marker = Read-MarkerData $badInstalled.Marker
+      $marker['profilePath'] = $case.Path
+      $markerText = ($marker | ConvertTo-Json -Depth 4).Replace(
+        "`r`n", "`n"
+      ) + "`n"
+      [IO.File]::WriteAllText(
+        $badInstalled.Marker,
+        $markerText,
+        [Text.UTF8Encoding]::new($false)
+      )
+      $second = Invoke-Install -Arguments @(
+        '-ModulesPath', $badInstalled.Modules,
+        '-SkipProfile',
+        '-DllPath', $script:BaseDll
+      )
+      Assert-Success $second (
+        "skip profile with bad recorded path ($($case.Name))"
+      )
+      Assert-Contains $second.Output (
+        'Recorded profile path is not a valid profile file'
+      ) "bad recorded path warns ($($case.Name))"
+      Assert-Equal (
+        Read-Utf8Text $sentinel
+      ) 'keep' "bad recorded path touches no content ($($case.Name))"
+      $cleared = Read-MarkerData $badInstalled.Marker
+      Assert-True (
+        $null -eq $cleared['profilePath']
+      ) "bad recorded path cleared in marker ($($case.Name))"
+    }
+  }
+
+  Invoke-TestCase 'install: versions coexist across an upgrade' {
+    $caseDir = New-CaseDir 'upgrade-coexist'
+    $modules = Join-Path $caseDir 'Modules'
+    $profile = Join-Path $caseDir 'profile.ps1'
+    $original = "# upgrade profile`nSet-Alias ll Get-ChildItem`n"
+    [IO.File]::WriteAllText(
+      $profile,
+      $original,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $oldInstall = Invoke-Install -Arguments @(
+      '-ModulesPath', $modules,
+      '-ProfilePath', $profile,
+      '-DllPath', $script:BaseDll
+    )
+    Assert-Success $oldInstall 'install current version'
+    $ommDir = Join-Path $modules 'Omm'
+    $oldTarget = Join-Path $ommDir $script:ModuleVersion
+    $oldPsd1 = Join-Path $oldTarget 'Omm.psd1'
+    $oldMarker = Join-Path $oldTarget 'omm-module.json'
+    $oldMarkerText = [IO.File]::ReadAllText($oldMarker)
+    Assert-Equal (
+      Read-Utf8Text $profile
+    ) ($original + "`n" + (Get-ExpectedBlock -Psd1Path $oldPsd1) + "`n") (
+      'current version block in profile'
+    )
+
+    $copy = New-RepoCopy `
+      -Name 'upgrade-next' `
+      -VersionText $script:NextVersion `
+      -Psd1Version $script:NextVersion
+    $upgrade = Invoke-Install -ScriptPath $copy.Script -Arguments @(
+      '-ModulesPath', $modules,
+      '-ProfilePath', $profile,
+      '-DllPath', $script:NextDll
+    )
+    Assert-Success $upgrade 'install next version over current'
+    $newTarget = Join-Path $ommDir $script:NextVersion
+    $newPsd1 = Join-Path $newTarget 'Omm.psd1'
+    Assert-Contains $upgrade.StdOut (
+      "Omm module installed: $newTarget"
+    ) 'upgrade output names new target'
+    Assert-True (
+      Test-Path -LiteralPath (Join-Path $oldTarget 'Omm.dll')
+    ) 'old version DLL kept'
+    Assert-True (
+      Test-Path -LiteralPath (Join-Path $newTarget 'Omm.dll')
+    ) 'new version DLL installed'
+    Assert-Equal (
+      [IO.File]::ReadAllText($oldMarker)
+    ) $oldMarkerText 'old marker untouched by upgrade'
+    $newMarker = Read-MarkerData (Join-Path $newTarget 'omm-module.json')
+    Assert-Equal $newMarker['version'] $script:NextVersion 'new marker version'
+    Assert-Equal $newMarker['profilePath'] $profile 'new marker profile'
+    $upgradedText = Read-Utf8Text $profile
+    Assert-Equal $upgradedText (
+      $original + "`n" + (Get-ExpectedBlock -Psd1Path $newPsd1) + "`n"
+    ) 'profile now points at new version'
+    Assert-Equal (
+      [regex]::Matches($upgradedText, [regex]::Escape('# >>> omm module >>>')).Count
+    ) 1 'single profile block after upgrade'
+
+    $back = Invoke-Install -Arguments @(
+      '-ModulesPath', $modules,
+      '-ProfilePath', $profile,
+      '-DllPath', $script:BaseDll
+    )
+    Assert-Success $back 'install current version after upgrade'
+    Assert-Contains $back.StdOut 'Omm module reused:' 'current version reused'
+    Assert-Equal (
+      Read-Utf8Text $profile
+    ) ($original + "`n" + (Get-ExpectedBlock -Psd1Path $oldPsd1) + "`n") (
+      'profile points back at current version'
+    )
+    Assert-Equal (
+      [IO.File]::ReadAllText($oldMarker)
+    ) $oldMarkerText 'old marker still untouched after switch back'
+    Assert-True (
+      Test-Path -LiteralPath (Join-Path $newTarget 'Omm.dll')
+    ) 'new version directory kept after switch back'
+
+    $uninstall = Invoke-Install -Arguments @(
+      '-Uninstall', '-ModulesPath', $modules
+    )
+    Assert-Success $uninstall 'uninstall removes both versions'
+    Assert-Contains $uninstall.StdOut (
+      "Removed Omm block from profile: $profile"
+    ) 'uninstall removes shared profile block once'
+    Assert-Equal (
+      Read-Utf8Text $profile
+    ) $original 'profile restored after multi-version uninstall'
+    Assert-True (
+      -not (Test-Path -LiteralPath $ommDir)
+    ) 'module directory removed with both versions'
+  }
+
+  Invoke-TestCase 'defaults: CurrentUserAllHosts scope uses isolated profile' {
+    $caseDir = New-CaseDir 'allhosts-scope'
+    $modules = Join-Path $caseDir 'Modules'
+    $null = Copy-BaseInstalled -ModulesPath $modules
+    $fakeDir = Join-Path $caseDir 'fake docs'
+    $null = [IO.Directory]::CreateDirectory($fakeDir)
+    $hostProfile = Join-Path $fakeDir 'Microsoft.PowerShell_profile.ps1'
+    $allHostsProfile = Join-Path $fakeDir 'profile.ps1'
+    $original = "# all hosts`n"
+    [IO.File]::WriteAllText(
+      $allHostsProfile,
+      $original,
+      [Text.UTF8Encoding]::new($false)
+    )
+    $escapedHost = $hostProfile.Replace("'", "''")
+    $prelude = "`$PROFILE = '$escapedHost'"
+    $install = Invoke-Install -Prelude $prelude -Arguments @(
+      '-ProfileScope', 'CurrentUserAllHosts',
+      '-ModulesPath', $modules,
+      '-DllPath', $script:BaseDll
+    )
+    Assert-Success $install 'install with CurrentUserAllHosts scope'
+    Assert-Contains $install.StdOut (
+      "Profile configured: $allHostsProfile"
+    ) 'all hosts default path derived from profile directory'
+    $target = Join-Path (Join-Path $modules 'Omm') $script:ModuleVersion
+    $psd1 = Join-Path $target 'Omm.psd1'
+    $block = Get-ExpectedBlock -Psd1Path $psd1
+    Assert-Equal (
+      Read-Utf8Text $allHostsProfile
+    ) ($original + "`n" + $block + "`n") 'all hosts profile got the block'
+    Assert-True (
+      -not (Test-Path -LiteralPath $hostProfile)
+    ) 'current host profile untouched'
+    $marker = Read-MarkerData (Join-Path $target 'omm-module.json')
+    Assert-Equal $marker['profilePath'] (
+      $allHostsProfile
+    ) 'marker records all hosts profile'
+
+    $uninstall = Invoke-Install -Arguments @(
+      '-Uninstall', '-ModulesPath', $modules
+    )
+    Assert-Success $uninstall 'uninstall with all hosts profile'
+    Assert-Contains $uninstall.StdOut (
+      "Removed Omm block from profile: $allHostsProfile"
+    ) 'uninstall removes all hosts block'
+    Assert-Equal (
+      Read-Utf8Text $allHostsProfile
+    ) $original 'all hosts profile restored exactly'
+    Assert-True (
+      -not (Test-Path -LiteralPath (Join-Path $modules 'Omm'))
+    ) 'module removed after all hosts uninstall'
+  }
+
+  Invoke-TestCase 'install: symlinked Omm module directory is rejected' {
+    $caseDir = New-CaseDir 'omm-dir-link'
+    $modules = Join-Path $caseDir 'Modules'
+    $null = [IO.Directory]::CreateDirectory($modules)
+    $outside = Join-Path $caseDir 'outside'
+    $null = [IO.Directory]::CreateDirectory($outside)
+    $keepPath = Join-Path $outside 'keep.txt'
+    [IO.File]::WriteAllText($keepPath, 'outside')
+    $ommDir = Join-Path $modules 'Omm'
+    $created = $false
+    foreach ($kind in @('SymbolicLink', 'Junction')) {
+      try {
+        $null = New-Item -ItemType $kind -Path $ommDir -Target $outside `
+          -ErrorAction Stop
+        $created = $true
+        break
+      }
+      catch {
+        $created = $false
+      }
+    }
+    if (-not $created) {
+      $script:CaseNote = 'skipped: symbolic links unavailable'
+      return
+    }
+    try {
+      $linkAttributes = [IO.File]::GetAttributes($ommDir)
+      Assert-True (
+        ($linkAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
+      ) 'Omm entry is a reparse point'
+      $res = Invoke-Install -Arguments @(
+        '-ModulesPath', $modules,
+        '-DllPath', $script:BaseDll,
+        '-SkipProfile'
+      )
+      Assert-Failure $res 'install into linked Omm directory rejected'
+      Assert-Contains $res.StdErr (
+        'Refusing to install into a symbolic link or reparse point'
+      ) 'install refusal names the link'
+      Assert-Contains $res.StdErr $ommDir 'install refusal names link path'
+      Assert-Equal (
+        @([IO.Directory]::EnumerateFileSystemEntries($outside)).Count
+      ) 1 'install writes nothing through the link'
+
+      $uninstall = Invoke-Install -Arguments @(
+        '-Uninstall', '-ModulesPath', $modules
+      )
+      Assert-Failure $uninstall 'uninstall of linked Omm directory rejected'
+      Assert-Contains $uninstall.StdErr (
+        'Refusing to uninstall symbolic link or reparse point'
+      ) 'uninstall refusal matches install protection'
+      Assert-Contains $uninstall.StdErr $ommDir 'uninstall refusal names path'
+      Assert-Equal (
+        @([IO.Directory]::EnumerateFileSystemEntries($outside)).Count
+      ) 1 'uninstall deletes nothing through the link'
+      Assert-Equal (
+        [IO.File]::ReadAllText($keepPath)
+      ) 'outside' 'link target content kept'
+      $linkAfter = [IO.File]::GetAttributes($ommDir)
+      Assert-True (
+        ($linkAfter -band [IO.FileAttributes]::ReparsePoint) -ne 0
+      ) 'link entry itself kept'
+    }
+    finally {
+      if ([IO.Directory]::Exists($ommDir)) {
+        [IO.Directory]::Delete($ommDir, $false)
+      }
+    }
+  }
+
+  Invoke-TestCase 'version: PowerShellVersion must be 7.6 or later' {
+    foreach ($badVersion in @('7.5', '7.5.9', 'abc')) {
+      $name = 'psver-bad-' + ($badVersion -replace '[^0-9a-zA-Z]', '-')
+      $mutate = {
+        param($text)
+        $text.Replace(
+          "PowerShellVersion = '7.6'",
+          "PowerShellVersion = '$badVersion'"
+        )
+      }.GetNewClosure()
+      $copy = New-RepoCopy -Name $name -MutatePsd1 $mutate
+      $mods = Join-Path $copy.Root 'Modules'
+      $res = Invoke-Install -ScriptPath $copy.Script -Arguments @(
+        '-ModulesPath', $mods, '-SkipProfile', '-DllPath', $script:BaseDll
+      )
+      Assert-Failure $res "PowerShellVersion rejected: $badVersion"
+      Assert-Contains $res.StdErr (
+        "PowerShellVersion '$badVersion'"
+      ) "error names PowerShellVersion: $badVersion"
+      Assert-Contains $res.StdErr (
+        'must be a valid version 7.6 or later'
+      ) "error states minimum version: $badVersion"
+      Assert-True (
+        -not (Test-Path -LiteralPath (Join-Path $mods 'Omm'))
+      ) "nothing written for bad PowerShellVersion: $badVersion"
+    }
+
+    $psVersion = $PSVersionTable.PSVersion
+    $currentVersion = '{0}.{1}.{2}' -f (
+      $psVersion.Major
+    ), $psVersion.Minor, $psVersion.Patch
+    $accepted = {
+      param($text)
+      $text.Replace(
+        "PowerShellVersion = '7.6'",
+        "PowerShellVersion = '$currentVersion'"
+      )
+    }.GetNewClosure()
+    $copyOk = New-RepoCopy -Name 'psver-current' -MutatePsd1 $accepted
+    $modsOk = Join-Path $copyOk.Root 'Modules'
+    $okArgs = @(
+      '-ModulesPath', $modsOk, '-SkipProfile', '-DllPath', $script:BaseDll
+    )
+    $resOk = Invoke-Install -ScriptPath $copyOk.Script -Arguments $okArgs
+    Assert-Success $resOk "PowerShellVersion $currentVersion accepted"
+    $targetOk = Join-Path (Join-Path $modsOk 'Omm') $script:ModuleVersion
+    $installedPsd1 = Join-Path $targetOk 'Omm.psd1'
+    $installedData = Import-PowerShellDataFile -LiteralPath $installedPsd1
+    Assert-Equal (
+      $installedData.PowerShellVersion
+    ) $currentVersion "installed manifest keeps $currentVersion"
+    $reused = Invoke-Install -ScriptPath $copyOk.Script -Arguments $okArgs
+    Assert-Success $reused (
+      "reuse accepts installed PowerShellVersion $currentVersion"
+    )
+    Assert-Contains $reused.StdOut (
+      'Omm module reused:'
+    ) "installed $currentVersion manifest is still valid"
+  }
+
+  Invoke-TestCase 'whatif: explicit false still performs the install' {
+    $caseDir = New-CaseDir 'whatif-explicit'
+    $modules = Join-Path $caseDir 'Modules'
+    $profile = Join-Path $caseDir 'profile.ps1'
+    $res = Invoke-Install -Arguments @(
+      '-WhatIf:$false',
+      '-ModulesPath', $modules,
+      '-ProfilePath', $profile,
+      '-DllPath', $script:BaseDll
+    )
+    Assert-Success $res '-WhatIf:$false install succeeds'
+    Assert-True (
+      -not $res.Output.Contains('What if:')
+    ) '-WhatIf:$false prints no plan'
+    $target = Join-Path (Join-Path $modules 'Omm') $script:ModuleVersion
+    Assert-True (
+      Test-Path -LiteralPath (Join-Path $target 'Omm.dll')
+    ) '-WhatIf:$false installs module'
+    Assert-True (
+      Test-Path -LiteralPath (Join-Path $target 'omm-module.json')
+    ) '-WhatIf:$false writes marker'
+    Assert-Contains (
+      Read-Utf8Text $profile
+    ) '# >>> omm module >>>' '-WhatIf:$false updates profile'
+
+    $modules2 = Join-Path $caseDir 'Modules2'
+    $profile2 = Join-Path $caseDir 'profile2.ps1'
+    $preview = Invoke-Install -Arguments @(
+      '-WhatIf:$true',
+      '-ModulesPath', $modules2,
+      '-ProfilePath', $profile2,
+      '-DllPath', $script:BaseDll
+    )
+    Assert-Success $preview '-WhatIf:$true exits 0'
+    Assert-Contains $preview.StdOut (
+      "What if: Would add or update profile block: $profile2"
+    ) '-WhatIf:$true prints profile plan'
+    Assert-True (
+      -not (Test-Path -LiteralPath $modules2)
+    ) '-WhatIf:$true writes no modules'
+    Assert-True (
+      -not (Test-Path -LiteralPath $profile2)
+    ) '-WhatIf:$true writes no profile'
   }
 }
 finally {
