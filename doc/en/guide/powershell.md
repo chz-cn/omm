@@ -147,8 +147,8 @@ valid `append` style. Both create a slice in an explicit append mode.
 When the file or the `append` key is absent, `CreateSliceAppend('alice')`
 falls back to `CreateSlice`, so `Path` is the slice file path, not
 `$null`. For a plain slice, `Meta.Append` is `default` (`0`), not
-`SliceAppend.None`; `SliceAppend.None` is the explicit append mode that
-adds no suffix.
+`[OmmSliceAppend]::None`; `[OmmSliceAppend]::None` is the explicit
+append mode that adds no suffix.
 `Archive($id)` makes a slice read-only and returns an
 `ArchiveSliceError`. For an archived slice, `ReadSliceMeta` reports it
 through `IsArchived` and `ArchivedMeta`. `ReadSliceMeta` reads metadata

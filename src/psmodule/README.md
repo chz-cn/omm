@@ -20,7 +20,8 @@ The module is the two files in this directory (`Omm.psd1` and
 the library and copy the three files into a directory named `Omm` under
 a directory listed in `PSModulePath`, for example
 `<Documents>/PowerShell/Modules/Omm/0.1.0/`. The version directory must
-match `ModuleVersion` in `Omm.psd1`.
+match `ModuleVersion` in `Omm.psd1`. Run the install commands below from
+the repository root.
 
 Windows (PowerShell):
 
@@ -199,7 +200,9 @@ remove the `Import-Omm` line from your profile if you added one.
 Windows (PowerShell):
 
 ```powershell
-Remove-Item -Recurse -Force (Join-Path $HOME 'Documents/PowerShell/Modules/Omm')
+Remove-Item -Recurse -Force (
+  Join-Path $HOME 'Documents/PowerShell/Modules/Omm'
+)
 ```
 
 Linux (sh):

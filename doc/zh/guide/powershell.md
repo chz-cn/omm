@@ -129,7 +129,7 @@ finally {
 
 不带显式样式的 `CreateSliceAppend('alice')` 会读取
 `<profile>/.config/omm/config.yml`，其中 `<profile>` 依次取 `HOME`
-环境变量、`USERPROFILE` 环境变量和操作系统用户目录中第一个非空
+环境变量、`USERPROFILE` 环境变量和操作系统用户目录中第一个非空白
 的值。在 Windows 上只有 `USERPROFILE` 时，文件路径是
 `$env:USERPROFILE\.config\omm\config.yml`。设置 `OMM_CONFIG` 可以
 改用其他文件，也可以在配置文件中写 `append: divider`、
@@ -141,7 +141,8 @@ finally {
 提供了有效 `append` 样式时也是如此。当文件或 `append` 键不存在时，
 `CreateSliceAppend('alice')` 会回退到 `CreateSlice`，此时 `Path`
 是 slice 文件路径而不是 `$null`。普通 slice 的 `Meta.Append` 是
-默认值 `0`，它不同于显式的无后缀追加模式 `SliceAppend.None`。
+默认值 `0`，它不同于显式的无后缀追加模式
+`[OmmSliceAppend]::None`。
 `Archive($id)` 归档 slice 后该 slice 变为只读，操作返回
 `ArchiveSliceError`；用 `ReadSliceMeta` 的 `IsArchived` 和
 `ArchivedMeta` 判断是否已归档。`ReadSliceMeta` 只读取元数据，不返回

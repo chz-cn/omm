@@ -160,6 +160,7 @@ function Start-PwshChild {
   $info.Environment['DOTNET_EnableDiagnostics'] = '0'
   $info.Environment['OMM_TEST_MODULE_PATH'] = $script:IsolatedModulePath
   $info.Environment['OMM_TEST_MODULE_DIR'] = $script:ModuleDir
+  $info.Environment['OMM_TEST_MODULE_VERSION'] = $script:ModuleVersion
   foreach ($key in $ExtraEnvironment.Keys) {
     $info.Environment[[string]$key] = [string]$ExtraEnvironment[$key]
   }
@@ -310,8 +311,8 @@ Assert-Child ($modules.Count -eq 1) (
   "expected one loaded Omm module, got $($modules.Count)"
 )
 $module = $modules[0]
-Assert-Child ($module.Version -eq [version]'0.1.0') (
-  "module version must be 0.1.0, got $($module.Version)"
+Assert-Child ($module.Version -eq [version]$env:OMM_TEST_MODULE_VERSION) (
+  "module version must be $env:OMM_TEST_MODULE_VERSION, got $($module.Version)"
 )
 Assert-SamePath $env:OMM_TEST_MODULE_DIR $module.ModuleBase (
   'Import-Omm must load the isolated module'
@@ -343,8 +344,11 @@ Assert-Child ($second.Count -eq 0) (
   "second Import-Omm call must produce no output, got $($second.Count) item(s)"
 )
 $again = @(Get-Module Omm)
-Assert-Child ($again.Count -eq 1 -and $again[0].Version -eq [version]'0.1.0') (
-  'second Import-Omm call must leave exactly one 0.1.0 module'
+Assert-Child (
+  $again.Count -eq 1 -and
+  $again[0].Version -eq [version]$env:OMM_TEST_MODULE_VERSION
+) (
+  "second Import-Omm call must leave exactly one $env:OMM_TEST_MODULE_VERSION module"
 )
 foreach ($name in $accelerators.Keys) {
   $type = $name -as [type]
@@ -368,8 +372,11 @@ $modules = @(Get-Module Omm)
 Assert-Child ($modules.Count -eq 1) (
   "Get-Command must autoload the module, got $($modules.Count) module(s)"
 )
-Assert-Child ($modules[0].Version -eq [version]'0.1.0') (
-  "module version must be 0.1.0, got $($modules[0].Version)"
+Assert-SamePath $env:OMM_TEST_MODULE_DIR $modules[0].ModuleBase (
+  'Get-Command must autoload the isolated module'
+)
+Assert-Child ($modules[0].Version -eq [version]$env:OMM_TEST_MODULE_VERSION) (
+  "module version must be $env:OMM_TEST_MODULE_VERSION, got $($modules[0].Version)"
 )
 foreach ($pair in @(
   @('OmmRepository', 'Omm.Storage.Repository'),
@@ -394,8 +401,8 @@ $modules = @(Get-Module Omm)
 Assert-Child ($modules.Count -eq 1) (
   "profile script must load one Omm module, got $($modules.Count)"
 )
-Assert-Child ($modules[0].Version -eq [version]'0.1.0') (
-  "module version must be 0.1.0, got $($modules[0].Version)"
+Assert-Child ($modules[0].Version -eq [version]$env:OMM_TEST_MODULE_VERSION) (
+  "module version must be $env:OMM_TEST_MODULE_VERSION, got $($modules[0].Version)"
 )
 Assert-SamePath $env:OMM_TEST_MODULE_DIR $modules[0].ModuleBase (
   'profile script must load the isolated module'
@@ -417,6 +424,13 @@ Write-Output 'CHILD-OK'
 
 $smokeBody = @'
 Import-Omm
+$modules = @(Get-Module Omm)
+Assert-Child ($modules.Count -eq 1) (
+  "Import-Omm must load one Omm module, got $($modules.Count)"
+)
+Assert-SamePath $env:OMM_TEST_MODULE_DIR $modules[0].ModuleBase (
+  'smoke test must load the isolated module'
+)
 $repoRoot = Join-Path $env:OMM_TEST_SCRATCH 'repo'
 $null = [IO.Directory]::CreateDirectory((Join-Path $repoRoot 'identities/alice'))
 $open = [OmmRepository]::TryOpen($repoRoot)
