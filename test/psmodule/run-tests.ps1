@@ -28,6 +28,9 @@ $ProgressPreference = 'SilentlyContinue'
 $env:POWERSHELL_TELEMETRY_OPTOUT = '1'
 $env:POWERSHELL_UPDATECHECK = 'Off'
 $env:DOTNET_EnableDiagnostics = '0'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+$env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 
 $script:AssertCount = 0
 $script:LockProcesses = [Collections.Generic.List[object]]::new()
@@ -36,6 +39,7 @@ $script:SharedProfileInstalled = $null
 $script:WorkerMode = [bool]$Worker
 $script:SelectedCases = @()
 $script:ResultPath = ''
+$script:ResultsDir = ''
 $script:CaseNote = ''
 $script:BaseInstalled = ''
 $script:BaseFallbackInstalled = ''
@@ -577,6 +581,83 @@ function Get-TestSha256 {
   return [Convert]::ToHexString($hash).ToLowerInvariant()
 }
 
+function Get-OptionalHash {
+  param([string]$Path)
+  if ([string]::IsNullOrEmpty($Path) -or -not [IO.File]::Exists($Path)) {
+    return ''
+  }
+  return Get-TestSha256 $Path
+}
+
+function Get-TextSha256 {
+  param([string]$Text)
+  $bytes = [Text.Encoding]::UTF8.GetBytes($Text.ToLowerInvariant())
+  $hash = [Security.Cryptography.SHA256]::HashData($bytes)
+  return [Convert]::ToHexString($hash).ToLowerInvariant()
+}
+
+function Test-CanSkipRestore {
+  param([string]$ArtifactsDir)
+  $objDir = Join-Path $ArtifactsDir 'obj'
+  if (-not [IO.Directory]::Exists($objDir)) {
+    return $false
+  }
+  $assets = @(
+    Get-ChildItem -LiteralPath $objDir -Recurse -File `
+      -Filter 'project.assets.json' -ErrorAction SilentlyContinue
+  )
+  if ($assets.Count -lt 1) {
+    return $false
+  }
+  $restoredAt = $assets[0].LastWriteTimeUtc
+  foreach ($input in @(
+    $script:Csproj
+    (Join-Path $script:RepoRoot 'Directory.Build.props')
+    (Join-Path $script:RepoRoot 'global.json')
+  )) {
+    if ([IO.File]::Exists($input) -and
+      [IO.File]::GetLastWriteTimeUtc($input) -gt $restoredAt) {
+      return $false
+    }
+  }
+  return $true
+}
+
+function Start-Publish {
+  param(
+    [string]$OutDir,
+    [string]$ArtifactsDir,
+    [string[]]$ExtraArgs = @()
+  )
+  $publishArgs = [Collections.Generic.List[string]]::new()
+  foreach ($argument in @(
+    'publish', $script:Csproj, '-c', 'Release', '-o', $OutDir, '--nologo',
+    "-p:ArtifactsPath=$ArtifactsDir"
+  )) {
+    $publishArgs.Add($argument)
+  }
+  foreach ($argument in $ExtraArgs) {
+    $publishArgs.Add($argument)
+  }
+  if (Test-CanSkipRestore $ArtifactsDir) {
+    $publishArgs.Add('--no-restore')
+  }
+  return Start-AsyncProcess -FilePath 'dotnet' -Arguments $publishArgs.ToArray()
+}
+
+function Remove-TestRoot {
+  param([string]$Path)
+  if (-not [IO.Directory]::Exists($Path)) {
+    return
+  }
+  try {
+    [IO.Directory]::Delete($Path, $true)
+  }
+  catch {
+    Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}
+
 function Read-MarkerData {
   param([string]$Path)
   $text = [IO.File]::ReadAllText($Path)
@@ -808,69 +889,140 @@ function New-RepoCopy {
   }
 }
 
+function Start-CaseWorker {
+  param(
+    [int]$Index,
+    [string[]]$Cases,
+    [string]$BaseDllPath = '',
+    [string]$LockDllPath = '',
+    [string]$NextDllPath = '',
+    [string]$BaseInstalledPath = ''
+  )
+  $resultPath = Join-Path $script:ResultsDir "worker-$Index.jsonl"
+  $casesJson = ConvertTo-Json -InputObject @($Cases) -Compress
+  $workerArgs = [Collections.Generic.List[string]]::new()
+  foreach ($argument in @(
+    '-NoProfile'
+    '-NonInteractive'
+    '-File'
+    $PSCommandPath
+    '-Worker'
+    '-WorkerRoot'
+    (Join-Path $script:TestRoot "w$Index")
+    '-WorkerResult'
+    $resultPath
+    '-WorkerCasesJson'
+    $casesJson
+  )) {
+    $workerArgs.Add([string]$argument)
+  }
+  if (-not [string]::IsNullOrEmpty($BaseDllPath)) {
+    $workerArgs.Add('-BaseDllPath')
+    $workerArgs.Add($BaseDllPath)
+  }
+  if (-not [string]::IsNullOrEmpty($LockDllPath)) {
+    $workerArgs.Add('-LockDllPath')
+    $workerArgs.Add($LockDllPath)
+  }
+  if (-not [string]::IsNullOrEmpty($NextDllPath)) {
+    $workerArgs.Add('-NextDllPath')
+    $workerArgs.Add($NextDllPath)
+  }
+  if (-not [string]::IsNullOrEmpty($BaseInstalledPath)) {
+    $workerArgs.Add('-BaseInstalledPath')
+    $workerArgs.Add($BaseInstalledPath)
+  }
+  $handle = $null
+  $startError = ''
+  try {
+    $handle = Start-AsyncProcess -FilePath (Get-PwshExe) `
+      -Arguments $workerArgs.ToArray()
+  }
+  catch {
+    $startError = $_.Exception.Message
+  }
+  return [pscustomobject]@{
+    Index = $Index
+    Cases = @($Cases)
+    ResultPath = $resultPath
+    Handle = $handle
+    StartError = $startError
+    Issue = ''
+  }
+}
+
 $script:NextVersion = Get-NextTestVersion -VersionText $script:ModuleVersion
 
+# Group 0 runs alone in a worker started before the fixture publishes so the
+# real dotnet publish overlaps setup. Other groups are split into short
+# workers so that no single worker carries a long tail.
 $script:CaseGroups = [Collections.Generic.List[object]]::new()
 $script:CaseGroups.Add(@(
-  'metadata: csproj and manifest agree'
-  'imports: direct repo manifest and psm1 fail clearly'
   'install: real publish installs layout and profile'
-  'profile: existing syntax error is rejected without writes'
-  'profile: old Import-Module Omm line warns'
+))
+$script:CaseGroups.Add(@(
+  'install: falls back to hash DLL when Omm.dll is locked'
+  'install: repeat install reuses files and imports twice'
+  'uninstall: removes fallback DLL and restores profile'
+  'uninstall: locked DLL keeps profile and marker'
+  'version: repo manifest rejects bad fields'
+  'whatif: locked uninstall preview is safe'
+))
+$script:CaseGroups.Add(@(
+  'install: versions coexist across an upgrade'
+  'process: timeout kills hung child and reads large output'
+  'profile: SkipProfile reinstall removes the recorded block'
+  'uninstall: locked fallback DLL fails and retries safely'
   'profile: spaces, CJK, and single quotes in path work'
+  'profile: uninstall removes middle block separator cleanly'
+  'profile: existing syntax error is rejected without writes'
+))
+$script:CaseGroups.Add(@(
+  'install: self-check failure requires Force'
   'profile: preserves CRLF, UTF-8 BOM, and UTF-16 LE BOM'
   'profile: preserves UTF-16 BE BOM'
   'profile: symlinked profile updates the link target'
   'profile: replaces block and skips identical writes'
   'profile: malformed blocks are rejected unchanged'
   'profile: invalid encodings and lone CR rejected'
+  'uninstall: missing profile and ProfilePath override'
+  'whatif: prechecks only and changes no files'
   'version: manifest and DLL mismatches are rejected'
-  'version: repo manifest rejects bad fields'
-  'version: prerelease and build metadata are rejected'
-  'version: out-of-range version segment is rejected'
-  'help: install.ps1 exposes parameter help'
+  'profile: old Import-Module Omm line warns'
 ))
 $script:CaseGroups.Add(@(
   'install: skips a locked stale fallback DLL with a warning'
-  'install: removes stale unlocked fallback DLLs'
-  'uninstall: locked DLL keeps profile and marker'
-  'uninstall: locked fallback DLL fails and retries safely'
-  'uninstall: removes fallback DLL and restores profile'
-  'profile: creates nested profile accepts empty'
-  'install: cleans stale temps and rejects symlinked entries'
-  'uninstall: rejects bad markers and unknown files'
-  'uninstall: missing profile and ProfilePath override'
-  'paths: roots, parents, files, dirs are rejected'
-  'whatif: locked uninstall preview is safe'
-))
-$script:CaseGroups.Add(@(
-  'install: falls back to hash DLL when Omm.dll is locked'
   'install: reuses locked Omm.dll when content is identical'
-  'readme: runnable examples match expected output'
-  'defaults: derived paths use isolated environment'
-  'whatif: prechecks only and changes no files'
-  'uninstall: removes files and restores profile'
-  'uninstall: rejects markers with wrong field types'
   'parameters: conflicting switches are rejected'
-  'profile: uninstall removes middle block separator cleanly'
-  'process: timeout kills hung child and reads large output'
+  'uninstall: removes files and restores profile'
+  'version: prerelease and build metadata are rejected'
+  'uninstall: rejects markers with wrong field types'
+  'help: install.ps1 exposes parameter help'
 ))
 $script:CaseGroups.Add(@(
-  'install: self-check failure requires Force'
-  'install: repeat install reuses files and imports twice'
-  'install: reuse rejects different DLL and changed files'
-  'version: four-part numeric version is accepted'
-))
-$script:CaseGroups.Add(@(
-  'profile: reinstall with another profile moves the block'
-  'profile: SkipProfile reinstall removes the recorded block'
-  'profile: aliased profile path keeps block on reinstall'
-  'profile: invalid marker and recorded path skip cleanup'
-  'install: versions coexist across an upgrade'
-  'defaults: CurrentUserAllHosts scope uses isolated profile'
-  'install: symlinked Omm module directory is rejected'
+  'install: removes stale unlocked fallback DLLs'
   'version: PowerShellVersion must be 7.6 or later'
+  'profile: reinstall with another profile moves the block'
+  'readme: runnable examples match expected output'
+  'defaults: CurrentUserAllHosts scope uses isolated profile'
+  'version: out-of-range version segment is rejected'
+))
+$script:CaseGroups.Add(@(
+  'install: reuse rejects different DLL and changed files'
+  'profile: invalid marker and recorded path skip cleanup'
   'whatif: explicit false still performs the install'
+  'defaults: derived paths use isolated environment'
+  'profile: creates nested profile accepts empty'
+  'install: symlinked Omm module directory is rejected'
+  'metadata: csproj and manifest agree'
+))
+$script:CaseGroups.Add(@(
+  'version: four-part numeric version is accepted'
+  'profile: aliased profile path keeps block on reinstall'
+  'paths: roots, parents, files, dirs are rejected'
+  'uninstall: rejects bad markers and unknown files'
+  'install: cleans stale temps and rejects symlinked entries'
+  'imports: direct repo manifest and psm1 fail clearly'
 ))
 
 if ($script:WorkerMode) {
@@ -879,8 +1031,8 @@ if ($script:WorkerMode) {
   $script:LockDll = $LockDllPath
   $script:NextDll = $NextDllPath
   $script:BaseInstalled = $BaseInstalledPath
-  $script:BaseHash = Get-TestSha256 $script:BaseDll
-  $script:LockHash = Get-TestSha256 $script:LockDll
+  $script:BaseHash = Get-OptionalHash $script:BaseDll
+  $script:LockHash = Get-OptionalHash $script:LockDll
   $script:ResultPath = $WorkerResult
   $script:SelectedCases = @(
     ($WorkerCasesJson | ConvertFrom-Json) | ForEach-Object { [string]$_ }
@@ -890,28 +1042,45 @@ if ($script:WorkerMode) {
 else {
   $runWatch = [Diagnostics.Stopwatch]::StartNew()
   $null = [IO.Directory]::CreateDirectory($script:TestRoot)
+  $script:ResultsDir = Join-Path $script:TestRoot 'results'
+  $null = [IO.Directory]::CreateDirectory($script:ResultsDir)
   $setupError = $null
   $basePublish = $null
   $lockPublish = $null
   $nextPublish = $null
+  $earlyWorker = $null
   try {
+    # The real publish case does not need fixtures; start it first so its
+    # dotnet publish runs while the fixture DLLs are being built below.
+    $earlyWorker = Start-CaseWorker -Index 0 `
+      -Cases @($script:CaseGroups[0])
     $baseOut = Join-Path $script:TestRoot 'publish-base'
     $lockOut = Join-Path $script:TestRoot 'publish-lock'
-    $basePublish = Start-AsyncProcess -FilePath 'dotnet' -Arguments @(
-      'publish', $script:Csproj, '-c', 'Release', '-o', $baseOut,
-      '--nologo'
-    )
+    $nextOut = Join-Path $script:TestRoot 'publish-next'
+    # Each publish uses its own artifacts directory so that the three
+    # builds can run in parallel and stay isolated from other checkouts.
+    # The directories live in a per-repository build cache so that repeated
+    # runs reuse incremental state instead of recompiling from scratch.
+    $cacheRoot = Join-Path ([IO.Path]::GetTempPath()) 'omm-psmodule-test-build'
+    $repoKey = Get-TextSha256 $script:RepoRoot
+    $artifactsRoot = Join-Path $cacheRoot $repoKey.Substring(0, 16)
+    $baseArtifacts = Join-Path $artifactsRoot 'base'
+    $lockArtifacts = Join-Path $artifactsRoot 'lock'
+    $nextArtifacts = Join-Path $artifactsRoot 'next'
+    $basePublish = Start-Publish -OutDir $baseOut `
+      -ArtifactsDir $baseArtifacts
+    $lockPublish = Start-Publish -OutDir $lockOut `
+      -ArtifactsDir $lockArtifacts `
+      -ExtraArgs @('-p:InformationalVersion=lock-test')
+    $nextPublish = Start-Publish -OutDir $nextOut `
+      -ArtifactsDir $nextArtifacts `
+      -ExtraArgs @("-p:Version=$($script:NextVersion)")
     $baseResult = Wait-AsyncProcess $basePublish
     $basePublish = $null
     if ($baseResult.ExitCode -ne 0) {
       throw "publish base failed: $($baseResult.Output)"
     }
     $script:BaseDll = Join-Path $baseOut 'Omm.dll'
-    $lockPublish = Start-AsyncProcess -FilePath 'dotnet' -Arguments @(
-      'publish', $script:Csproj, '-c', 'Release', '-o', $lockOut,
-      '--nologo', '--no-restore',
-      '-p:InformationalVersion=lock-test'
-    )
     $installedRoot = Join-Path $script:TestRoot 'base-installed'
     $bootstrap = Invoke-Install -Arguments @(
       '-ModulesPath', $installedRoot,
@@ -933,12 +1102,6 @@ else {
       throw "publish lock failed: $($lockResult.Output)"
     }
     $script:LockDll = Join-Path $lockOut 'Omm.dll'
-    $nextOut = Join-Path $script:TestRoot 'publish-next'
-    $nextPublish = Start-AsyncProcess -FilePath 'dotnet' -Arguments @(
-      'publish', $script:Csproj, '-c', 'Release', '-o', $nextOut,
-      '--nologo', '--no-restore',
-      "-p:Version=$($script:NextVersion)"
-    )
     $nextResult = Wait-AsyncProcess $nextPublish
     $nextPublish = $null
     if ($nextResult.ExitCode -ne 0) {
@@ -964,9 +1127,11 @@ else {
     Stop-LockLocker
   }
   if ($null -ne $setupError) {
+    if ($null -ne $earlyWorker) {
+      Stop-AsyncProcess $earlyWorker.Handle
+    }
     Write-Host "SETUP FAILED: $setupError"
-    Remove-Item -LiteralPath $script:TestRoot `
-      -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-TestRoot $script:TestRoot
     exit 1
   }
 
@@ -975,50 +1140,14 @@ else {
   $totalAsserts = 0
   $failedCases = [Collections.Generic.List[string]]::new()
   try {
-    $resultsDir = Join-Path $script:TestRoot 'results'
-    $null = [IO.Directory]::CreateDirectory($resultsDir)
-    for ($i = 0; $i -lt $script:CaseGroups.Count; $i += 1) {
-      $cases = @($script:CaseGroups[$i])
-      $casesJson = ConvertTo-Json -InputObject $cases -Compress
-      $resultPath = Join-Path $resultsDir "worker-$i.jsonl"
-      $workerArgs = @(
-        '-NoProfile'
-        '-NonInteractive'
-        '-File'
-        $PSCommandPath
-        '-Worker'
-        '-WorkerRoot'
-        (Join-Path $script:TestRoot "w$i")
-        '-WorkerResult'
-        $resultPath
-        '-WorkerCasesJson'
-        $casesJson
-        '-BaseDllPath'
-        $script:BaseDll
-        '-LockDllPath'
-        $script:LockDll
-        '-NextDllPath'
-        $script:NextDll
-        '-BaseInstalledPath'
-        $script:BaseInstalled
-      )
-      $handle = $null
-      $startError = ''
-      try {
-        $handle = Start-AsyncProcess -FilePath (Get-PwshExe) `
-          -Arguments $workerArgs
-      }
-      catch {
-        $startError = $_.Exception.Message
-      }
-      $workers.Add([pscustomobject]@{
-        Index = $i
-        Cases = $cases
-        ResultPath = $resultPath
-        Handle = $handle
-        StartError = $startError
-        Issue = ''
-      })
+    $workers.Add($earlyWorker)
+    for ($i = 1; $i -lt $script:CaseGroups.Count; $i += 1) {
+      $workers.Add((Start-CaseWorker -Index $i `
+        -Cases @($script:CaseGroups[$i]) `
+        -BaseDllPath $script:BaseDll `
+        -LockDllPath $script:LockDll `
+        -NextDllPath $script:NextDll `
+        -BaseInstalledPath $script:BaseInstalled))
     }
 
     $resultByName = @{}
@@ -1119,8 +1248,7 @@ else {
       Stop-AsyncProcess $workerState.Handle
     }
     Stop-LockLocker
-    Remove-Item -LiteralPath $script:TestRoot `
-      -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-TestRoot $script:TestRoot
   }
 
   $runWatch.Stop()
