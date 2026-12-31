@@ -43,6 +43,8 @@ dotnet test Omm.slnx
 - [Directory map](doc/en/guide/directory-map.md): how the repository is
   laid out.
 - [Library README](src/Omm/README.md): library structure and constraints.
+- [PowerShell module](src/psmodule/README.md): install and use Omm from
+  PowerShell.
 - [Test README](test/Omm/README.md): how the tests are organized.
 - [Documentation home](doc/index.md): entry point for the site pages.
 

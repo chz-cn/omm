@@ -6,3 +6,5 @@ This directory contains the production projects.
   local constraints.
 - See the [API reference](../doc/en/api/index.md) for every public type
   and member.
+- See the [PowerShell module README](psmodule/README.md) for
+  installation and use from PowerShell.

@@ -253,5 +253,7 @@ false 时使用 `Meta`，为 true 时使用 `ArchivedMeta`。对每个已知枚�
 ## 下一步
 
 - [快速上手](start.md) 是简短的端到端教程。
+- [PowerShell 模块](powershell.md) 说明如何安装模块并在 PowerShell
+  中调用 Omm 类型。
 - [API 参考](../api/index.md) 覆盖每个公开类型和成员。
 - [目录结构](directory-map.md) 描述仓库布局。

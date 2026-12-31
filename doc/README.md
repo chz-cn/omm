@@ -11,13 +11,14 @@ excludes the top-level `README.md` and `_site/**`, and scans
   and lists shared entry points; it does not list every site page.
 - `en/` holds the English site.
   - `en/index.md` is the overview with the guide and API map.
-  - `en/guide/` holds the tutorial, usage, and directory map.
+  - `en/guide/` holds the tutorial, usage, PowerShell module, and
+    directory map.
   - `en/api/` holds the hand-written API reference: an index page plus
     one page per area.
 - `zh/` holds the Chinese translation of the English site.
   - `zh/index.md` mirrors `en/index.md`.
-  - `zh/guide/` holds the translated tutorial, usage, and directory
-    map.
+  - `zh/guide/` holds the translated tutorial, usage, PowerShell
+    module, and directory map.
   - `zh/api/` holds the translated API reference: an index page plus
     one page per area.
 - `format/` holds the shared format rules.

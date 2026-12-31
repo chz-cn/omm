@@ -27,6 +27,10 @@ title: 目录结构
   - 库不会为预期内的失败抛出异常；操作返回错误枚举。所有错误枚举
     都位于 `Slices/Result.cs`，但 `Storage/Link.cs` 中的
     `GenerateLinkError` 和 `ReadMapError` 除外。
+  - `src/psmodule/` 存放 PowerShell 模块。`Omm.psd1` 是加载
+    `Omm.dll` 的模块清单；`Omm.psm1` 注册三个类型加速器，并导出
+    用于加载模块的空函数 `Import-Omm`；`README.md` 说明模块；
+    `test/psmodule/run-tests.ps1` 是测试脚本。
 - `test/` 存放测试项目。
   - `test/Omm/x.csproj` 是使用 xUnit v3 的 Microsoft Testing Platform
     可执行项目，并引用库项目。
@@ -53,6 +57,7 @@ title: 目录结构
     - `en/index.md` 是包含指南和 API 地图的概览。
     - `en/guide/start.md` 是端到端教程。
     - `en/guide/usage.md` 介绍概念、格式和行为限制。
+    - `en/guide/powershell.md` 介绍 PowerShell 模块。
     - `en/guide/directory-map.md` 是本页。
     - `en/api/` 存放手写的 API 参考，共 11 页：`en/api/index.md`
       是概览，其余 `en/api/*.md` 页面按领域记录公开类型。
@@ -60,6 +65,7 @@ title: 目录结构
     - `zh/index.md` 是包含指南和 API 地图的概览译文。
     - `zh/guide/start.md` 是教程译文。
     - `zh/guide/usage.md` 是概念、格式和行为限制的译文。
+    - `zh/guide/powershell.md` 是 PowerShell 模块指南的译文。
     - `zh/guide/directory-map.md` 是本页的中文版。
     - `zh/api/` 存放 API 参考译文，共 11 页：`zh/api/index.md` 是
       概览，其余 `zh/api/*.md` 页面按领域记录公开类型。

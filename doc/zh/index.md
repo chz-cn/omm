@@ -12,6 +12,8 @@ Omm 是一个 .NET 10 库，用于把 agent 记忆以纯 Markdown slice 文件�
   直到归档一个 slice 并生成一个链接。
 - [使用](guide/usage.md)：概念、文件格式、追加样式、归档、限制以及
   失败处理。
+- [PowerShell 模块](guide/powershell.md)：安装模块并在 PowerShell 中
+  调用 Omm 类型。
 - [目录结构](guide/directory-map.md)：源码树、构建文件和文档的布局。
 
 ## API 一览
