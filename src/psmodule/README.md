@@ -268,7 +268,7 @@ loaded Omm before uninstalling.
 ## Test
 
 ```sh
-pwsh -NoProfile -File src/psmodule/test/run-tests.ps1
+pwsh -NoProfile -File test/psmodule/run-tests.ps1
 ```
 
 ## Related documentation

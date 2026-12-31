@@ -32,7 +32,7 @@ This page describes how the repository is laid out.
     module manifest that loads `Omm.dll`; `Omm.psm1` registers three
     type accelerators and exports no functions; `install.ps1` installs
     the module under `<ModulesPath>/Omm/<Version>` and maintains the
-    profile block; `test/run-tests.ps1` runs the module tests;
+    profile block; `test/psmodule/run-tests.ps1` runs the module tests;
     `README.md` documents the module.
 - `test/` holds the test project.
   - `test/Omm/x.csproj` is a Microsoft Testing Platform executable using

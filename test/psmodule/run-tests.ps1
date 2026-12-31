@@ -41,8 +41,8 @@ $script:BaseInstalled = ''
 $script:BaseFallbackInstalled = ''
 $script:NextDll = ''
 
-$script:RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$script:PsmoduleDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$script:RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$script:PsmoduleDir = Join-Path $script:RepoRoot 'src/psmodule'
 $script:InstallScript = Join-Path $script:PsmoduleDir 'install.ps1'
 $script:RepoPsd1 = Join-Path $script:PsmoduleDir 'Omm.psd1'
 $script:RepoPsm1 = Join-Path $script:PsmoduleDir 'Omm.psm1'
