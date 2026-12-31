@@ -40,12 +40,34 @@ Common options:
 - `-ProfileScope CurrentUserAllHosts`: write the block to the all-hosts
   profile (`profile.ps1`) instead of the current-host profile.
 - `-ProfilePath <file>`: write the block to an explicit profile file.
-- `-SkipProfile`: do not read or write any profile.
+- `-SkipProfile`: do not add or keep a profile block; if the marker of
+  the existing installation for this version is valid and records a
+  profile, its Omm block is removed.
 - `-DllPath <file>`: install a prebuilt `Omm.dll` and skip building.
 - `-SkipBuild`: skip building; requires `-DllPath`.
 - `-Configuration <name>`: build configuration for `dotnet publish`.
 - `-Force`: overwrite an existing installation that does not match.
 - `-WhatIf`: run validation and prechecks without building or writing.
+
+## Option conflicts
+
+- `-ProfilePath` and `-ProfileScope` are mutually exclusive and
+  rejected together. `-SkipProfile` is rejected together with either
+  of them when it is true; `-SkipProfile:$false` does not trigger a
+  conflict and leaves the profile managed normally.
+- `-SkipBuild` requires `-DllPath`.
+- `-DllPath` cannot be combined with `-Configuration`.
+- `-Configuration` must not be empty or whitespace.
+- `-DllPath` must be an existing file, not a directory, whose assembly
+  name is `Omm`, whose version matches `src/Omm/x.csproj`, and whose
+  path is not the installed target DLL.
+- `-ProfilePath`, `-ModulesPath`, and `-DllPath` must not be empty or
+  whitespace, must not contain a `..` path segment, and must not be a
+  root path; `-ProfilePath` and `-DllPath` must not point to an existing
+  directory, and `-ModulesPath` must not point to an existing file.
+- `-Uninstall` accepts only `-ModulesPath`, `-ProfilePath`, `-WhatIf`,
+  and `-Confirm`, plus common parameters; every other install option
+  is rejected.
 
 ## Profile editing
 
@@ -57,6 +79,17 @@ and NUL bytes are rejected. Profiles that mix CRLF and LF, contain a
 lone CR, or have existing syntax errors are rejected without changes.
 Uninstall removes the block and the blank separator line that install
 added before it.
+
+When the selected profile differs from the profile recorded in the
+existing installation marker, including when the default profile changes
+with the host or `-ProfileScope`, or when `-SkipProfile` is used, the
+installer removes the Omm block from the previously recorded profile
+before it records the new marker. Only the Omm marker block and the
+blank separator line added before it are removed; user content is left
+untouched. A previously recorded profile that no longer exists or has no
+Omm block is ignored. A previously recorded profile with invalid or
+repeated Omm markers is rejected before the installation changes
+anything.
 
 ## Use from PowerShell
 

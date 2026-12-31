@@ -39,14 +39,15 @@ profile 中写入一个位于 `# >>> omm module >>>` 与
 - `-ProfileScope CurrentUserAllHosts`：写入所有主机共用的
   profile（`profile.ps1`），而不是当前主机的 profile。
 - `-ProfilePath <file>`：把块写入指定的 profile 文件。
-- `-SkipProfile`：不读写任何 profile。
+- `-SkipProfile`：不添加也不保留 profile 块；已有安装记录了 profile
+  时，会移除其中的 Omm 块。
 - `-DllPath <file>`：安装预编译的 `Omm.dll` 并跳过构建。
 - `-SkipBuild`：跳过构建，需要同时传入 `-DllPath`。
 - `-Configuration <name>`：`dotnet publish` 使用的配置。
 - `-Force`：覆盖不匹配的已有安装。
 - `-WhatIf`：只做校验和预检查，不构建也不写入。
 
-各选项的确切校验规则和默认值见 `src/psmodule/README.md`。
+各选项的确切校验规则和选项冲突见 `src/psmodule/README.md`。
 
 ## 类型加速器
 
@@ -78,29 +79,35 @@ BOM 会成为 slice 正文的一部分。只有追加模式的 slice 接受追�
 
 ```powershell
 $root = Join-Path ([IO.Path]::GetTempPath()) 'omm-demo'
-$null = [IO.Directory]::CreateDirectory(
-  (Join-Path $root 'identities/alice')
-)
 
-$open = [OmmRepository]::TryOpen($root)
-if ($open.Item2 -ne [Omm.Slices.OpenRepositoryError]::None) {
-  throw "open failed: $($open.Item2)"
+try {
+  $null = [IO.Directory]::CreateDirectory(
+    (Join-Path $root 'identities/alice')
+  )
+
+  $open = [OmmRepository]::TryOpen($root)
+  if ($open.Item2 -ne [Omm.Slices.OpenRepositoryError]::None) {
+    throw "open failed: $($open.Item2)"
+  }
+  $repository = $open.Item1
+
+  $created = $repository.CreateSliceAppend(
+    'alice', [OmmSliceAppend]::Divider
+  )
+  if ($created.Error -ne [Omm.Slices.CreateSliceError]::None) {
+    throw "create failed: $($created.Error)"
+  }
+
+  $id = $created.Meta.Id
+  $content = [Text.UTF8Encoding]::new($false).GetBytes('first note')
+  $appendError = $repository.Append($id, 'alice', $content)
+
+  $read = $repository.ReadSliceMeta($id)
+  "append: $appendError; identity: $($read.Meta.Identity)"
 }
-$repository = $open.Item1
-
-$created = $repository.CreateSliceAppend(
-  'alice', [OmmSliceAppend]::Divider
-)
-if ($created.Error -ne [Omm.Slices.CreateSliceError]::None) {
-  throw "create failed: $($created.Error)"
+finally {
+  Remove-Item -LiteralPath $root -Recurse -Force
 }
-
-$id = $created.Meta.Id
-$content = [Text.UTF8Encoding]::new($false).GetBytes('first note')
-$appendError = $repository.Append($id, 'alice', $content)
-
-$read = $repository.ReadSliceMeta($id)
-"append: $appendError; identity: $($read.Meta.Identity)"
 ```
 
 不带显式样式的 `CreateSliceAppend('alice')` 会读取

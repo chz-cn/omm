@@ -40,7 +40,8 @@ Common options:
 - `-ProfileScope CurrentUserAllHosts` selects the all-hosts profile
   (`profile.ps1`) instead of the current-host profile.
 - `-ProfilePath <file>` writes the block to an explicit profile file.
-- `-SkipProfile` skips reading and writing any profile.
+- `-SkipProfile` does not add or keep a profile block; if an existing
+  installation records a profile, its Omm block is removed.
 - `-DllPath <file>` installs a prebuilt `Omm.dll` and skips building.
 - `-SkipBuild` skips building and requires `-DllPath`.
 - `-Configuration <name>` selects the configuration for
@@ -49,7 +50,7 @@ Common options:
 - `-WhatIf` validates and runs prechecks without building or writing.
 
 See `src/psmodule/README.md` for the exact option validation rules and
-defaults.
+option conflicts.
 
 ## Type accelerators
 
@@ -83,29 +84,35 @@ rejects appends.
 
 ```powershell
 $root = Join-Path ([IO.Path]::GetTempPath()) 'omm-demo'
-$null = [IO.Directory]::CreateDirectory(
-  (Join-Path $root 'identities/alice')
-)
 
-$open = [OmmRepository]::TryOpen($root)
-if ($open.Item2 -ne [Omm.Slices.OpenRepositoryError]::None) {
-  throw "open failed: $($open.Item2)"
+try {
+  $null = [IO.Directory]::CreateDirectory(
+    (Join-Path $root 'identities/alice')
+  )
+
+  $open = [OmmRepository]::TryOpen($root)
+  if ($open.Item2 -ne [Omm.Slices.OpenRepositoryError]::None) {
+    throw "open failed: $($open.Item2)"
+  }
+  $repository = $open.Item1
+
+  $created = $repository.CreateSliceAppend(
+    'alice', [OmmSliceAppend]::Divider
+  )
+  if ($created.Error -ne [Omm.Slices.CreateSliceError]::None) {
+    throw "create failed: $($created.Error)"
+  }
+
+  $id = $created.Meta.Id
+  $content = [Text.UTF8Encoding]::new($false).GetBytes('first note')
+  $appendError = $repository.Append($id, 'alice', $content)
+
+  $read = $repository.ReadSliceMeta($id)
+  "append: $appendError; identity: $($read.Meta.Identity)"
 }
-$repository = $open.Item1
-
-$created = $repository.CreateSliceAppend(
-  'alice', [OmmSliceAppend]::Divider
-)
-if ($created.Error -ne [Omm.Slices.CreateSliceError]::None) {
-  throw "create failed: $($created.Error)"
+finally {
+  Remove-Item -LiteralPath $root -Recurse -Force
 }
-
-$id = $created.Meta.Id
-$content = [Text.UTF8Encoding]::new($false).GetBytes('first note')
-$appendError = $repository.Append($id, 'alice', $content)
-
-$read = $repository.ReadSliceMeta($id)
-"append: $appendError; identity: $($read.Meta.Identity)"
 ```
 
 `CreateSliceAppend('alice')` without an explicit style reads
