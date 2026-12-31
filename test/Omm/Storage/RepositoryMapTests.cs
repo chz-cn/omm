@@ -52,7 +52,7 @@ file ref struct InvalidList {
 
   public readonly ReadOnlySpan<byte> Current => this._i switch {
     1 => "P path\n"u8,
-    2 => "p1 path\n"u8,
+    2 => "p@1 path\n"u8,
     3 => "p/q path\n"u8,
     4 => "p_q path\n"u8,
     5 => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa path\n"u8,
@@ -101,6 +101,8 @@ public static class RepositoryMapTests {
 
       lead  leading space
 
+      deepseek-v4.1-flash-1214 D:/ds
+
 
       """;
     File.WriteAllBytes (
@@ -111,13 +113,21 @@ public static class RepositoryMapTests {
     var (entries, error) = Link.ReadMap (context.RepositoryPath);
 
     Assert.Equal (ReadMapError.None, error);
-    Assert.Equal (4, entries.Count);
+    Assert.Equal (5, entries.Count);
     Assert.Same (StringComparer.Ordinal, entries.Comparer);
     Assert.Equal ("D:/a b/c", entries["a-b.c:d"]);
     Assert.False (entries.ContainsKey ("A-B.C:D"));
     Assert.Equal ("https://example.com/x y", entries["q"]);
     Assert.Equal ("路径 空格", entries["u"]);
     Assert.Equal (" leading space", entries["lead"]);
+    Assert.Equal ("D:/ds", entries["deepseek-v4.1-flash-1214"]);
+    Assert.Equal (
+      "D:/ds",
+      Link.GetMapInfo (
+        context.RepositoryPath,
+        "deepseek-v4.1-flash-1214"
+      ).MapInfo
+    );
     Assert.Equal (
       "D:/a b/c",
       Link.GetMapInfo (context.RepositoryPath, "a-b.c:d").MapInfo
@@ -225,6 +235,8 @@ public static class RepositoryMapTests {
   public static void GenerateLink_AcceptsValidIdsAndProducesNoNewline () {
     ReadOnlySpan<string> valid_ids = [
       "project",
+      "project1",
+      "deepseek-v4.1-flash-1214",
       "a-b.c:d",
       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     ];
@@ -244,7 +256,7 @@ public static class RepositoryMapTests {
       null,
       "",
       "Project",
-      "project1",
+      "project@1",
       "project_x",
       "bad id",
       "bad/id",
