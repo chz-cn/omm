@@ -32,7 +32,8 @@ Explicit profile file path. Cannot be combined with -ProfileScope or
 -SkipProfile.
 
 .PARAMETER SkipProfile
-Does not read or write any profile.
+Does not add or keep a profile block. If an installation marker records
+a profile, the Omm block is removed from it.
 
 .PARAMETER SkipBuild
 Skips building and requires -DllPath.
@@ -304,17 +305,80 @@ function Get-DefaultProfilePath {
   return (Join-Path $dir 'Microsoft.PowerShell_profile.ps1')
 }
 
-function Resolve-ProfileTargetPath {
+function Resolve-CanonicalPathOnce {
   param([string]$Path)
-  $resolved = $null
-  try {
-    $info = [IO.FileInfo]::new($Path)
-    if ($info.Exists -or $null -ne $info.LinkTarget) {
-      $target = $info.ResolveLinkTarget($true)
-      if ($null -ne $target) {
-        $resolved = $target.FullName
+
+  $full = Get-NormalizedPathText ([IO.Path]::GetFullPath($Path))
+  $root = [IO.Path]::GetPathRoot($full)
+  if ([string]::IsNullOrEmpty($root)) {
+    return $full
+  }
+  $separators = [char[]]@(
+    [IO.Path]::DirectorySeparatorChar,
+    [IO.Path]::AltDirectorySeparatorChar
+  )
+  $remainder = $full.Substring($root.Length)
+  $segments = $remainder.Split(
+    $separators,
+    [StringSplitOptions]::RemoveEmptyEntries
+  )
+  $current = $root
+  for ($i = 0; $i -lt $segments.Length; $i += 1) {
+    $candidate = Join-Path $current $segments[$i]
+    $isLast = ($i -eq $segments.Length - 1)
+    $resolved = $null
+    try {
+      if ($isLast) {
+        $info = [IO.FileInfo]::new($candidate)
+        if ($info.Exists -or $null -ne $info.LinkTarget) {
+          $target = $info.ResolveLinkTarget($true)
+          if ($null -ne $target) {
+            $resolved = $target.FullName
+          }
+        }
+      }
+      else {
+        $info = [IO.DirectoryInfo]::new($candidate)
+        if ($info.Exists -or $null -ne $info.LinkTarget) {
+          $target = $info.ResolveLinkTarget($true)
+          if ($null -ne $target) {
+            $resolved = $target.FullName
+          }
+        }
       }
     }
+    catch {
+      $resolved = $null
+    }
+    if ($null -ne $resolved) {
+      $current = Get-NormalizedPathText ([IO.Path]::GetFullPath($resolved))
+    }
+    else {
+      $current = $candidate
+    }
+  }
+  return (Get-NormalizedPathText $current)
+}
+
+function Resolve-CanonicalPathText {
+  param([string]$Path)
+
+  $current = Get-NormalizedPathText ([IO.Path]::GetFullPath($Path))
+  for ($hop = 0; $hop -lt 16; $hop += 1) {
+    $next = Resolve-CanonicalPathOnce -Path $current
+    if ([string]::Equals($next, $current, $script:PathComparison)) {
+      return $current
+    }
+    $current = $next
+  }
+  return $current
+}
+
+function Resolve-ProfileTargetPath {
+  param([string]$Path)
+  $canonical = $null
+  try {
+    $canonical = Resolve-CanonicalPathText $Path
   }
   catch {
     throw (
@@ -322,14 +386,10 @@ function Resolve-ProfileTargetPath {
       "($($_.Exception.Message))"
     )
   }
-  if ($null -eq $resolved) {
-    return $Path
+  if ([IO.Directory]::Exists($canonical)) {
+    throw "Profile path points to a directory: $canonical"
   }
-  $full = Get-NormalizedPathText ([IO.Path]::GetFullPath($resolved))
-  if ([IO.Directory]::Exists($full)) {
-    throw "Profile symbolic link points to a directory: $full"
-  }
-  return $full
+  return $canonical
 }
 
 function Test-EntryIsLink {
@@ -924,6 +984,15 @@ function Read-RepoVersion {
   return [pscustomobject]@{ Text = $versionText; Version = $version }
 }
 
+function Test-PowerShellVersionSupported {
+  param([string]$VersionText)
+  $parsed = $null
+  if (-not [Version]::TryParse($VersionText, [ref]$parsed)) {
+    return $false
+  }
+  return $parsed -ge [Version]'7.6'
+}
+
 function Read-RepoModuleData {
   param([string]$Psd1Path, [string]$VersionText)
 
@@ -962,8 +1031,12 @@ function Read-RepoModuleData {
   if (-not $data.ContainsKey('PowerShellVersion')) {
     throw 'Repository Omm.psd1 does not define PowerShellVersion.'
   }
-  if ([string]$data['PowerShellVersion'] -cne '7.6') {
-    throw "Repository Omm.psd1 PowerShellVersion must be '7.6'."
+  $requiredPowerShell = [string]$data['PowerShellVersion']
+  if (-not (Test-PowerShellVersionSupported $requiredPowerShell)) {
+    throw (
+      "Repository Omm.psd1 PowerShellVersion '$requiredPowerShell' " +
+      'must be a valid version 7.6 or later.'
+    )
   }
 
   $exportKeys = @(
@@ -1013,7 +1086,8 @@ function Test-InstalledPsd1 {
   if (-not $data.ContainsKey('PowerShellVersion')) {
     return $false
   }
-  if ([string]$data['PowerShellVersion'] -cne '7.6') {
+  $installedPowerShell = [string]$data['PowerShellVersion']
+  if (-not (Test-PowerShellVersionSupported $installedPowerShell)) {
     return $false
   }
   if (-not $data.ContainsKey('RequiredAssemblies')) {
@@ -1343,16 +1417,32 @@ function Write-TargetDll {
     $tempPath = Join-Path $TargetDir (
       'Omm.dll.tmp.' + [Guid]::NewGuid().ToString('N')
     )
+    $replaced = $false
     try {
       [IO.File]::WriteAllBytes($tempPath, $DllBytes)
-      [IO.File]::Move($tempPath, $defaultPath, $true)
+      try {
+        [IO.File]::Move($tempPath, $defaultPath, $true)
+        $replaced = $true
+      }
+      catch [IO.IOException] {
+        $replaced = $false
+      }
+      catch [UnauthorizedAccessException] {
+        $replaced = $false
+      }
     }
     finally {
       if ([IO.File]::Exists($tempPath)) {
-        [IO.File]::Delete($tempPath)
+        try {
+          [IO.File]::Delete($tempPath)
+        }
+        catch {
+        }
       }
     }
-    return 'Omm.dll'
+    if ($replaced) {
+      return 'Omm.dll'
+    }
   }
 
   $fallbackName = 'Omm.' + $Hash.Substring(0, 8) + '.dll'
@@ -1456,6 +1546,52 @@ function Get-AllowedEntryName {
     return $true
   }
   return $Name -cmatch ($script:TempDllPattern + '[^\\/]+$')
+}
+
+function Get-OldProfileTargetPath {
+  param([string]$Path)
+  try {
+    $full = Resolve-PathArgument `
+      -Path $Path `
+      -Name 'marker profilePath' `
+      -Kind 'File'
+    return (Resolve-ProfileTargetPath $full)
+  }
+  catch {
+    return $null
+  }
+}
+
+function Get-OldProfileRemovePlan {
+  param(
+    [string]$MarkerPath,
+    [string]$VersionText
+  )
+  $markerExists = [IO.File]::Exists($MarkerPath)
+  $marker = Read-OmmMarker `
+    -MarkerPath $MarkerPath `
+    -ExpectedVersion $VersionText
+  if ($null -eq $marker) {
+    if ($markerExists) {
+      Write-Warning (
+        'Existing module marker is invalid; previous profile block ' +
+        "was not cleaned up: $MarkerPath"
+      )
+    }
+    return $null
+  }
+  if ($null -eq $marker.ProfilePath) {
+    return $null
+  }
+  $recorded = Get-OldProfileTargetPath -Path $marker.ProfilePath
+  if ($null -eq $recorded) {
+    Write-Warning (
+      'Recorded profile path is not a valid profile file; skipping ' +
+      "previous profile cleanup: $($marker.ProfilePath)"
+    )
+    return $null
+  }
+  return Get-ProfileRemovePlan -ProfilePath $recorded
 }
 
 $allowedUninstallKeys = @(
@@ -1840,11 +1976,33 @@ try {
       -Psd1Path $targetPsd1Path
   }
 
+  $oldProfilePlan = Get-OldProfileRemovePlan `
+    -MarkerPath $markerPath `
+    -VersionText $versionText
+  if ($null -ne $oldProfilePlan -and $manageProfile -and
+    [string]::Equals(
+      $oldProfilePlan.TargetPath,
+      $profilePlan.TargetPath,
+      $script:PathComparison
+    )
+  ) {
+    $oldProfilePlan = $null
+  }
+
   if ([IO.File]::Exists($targetDir)) {
     throw "Target path is a file, not a module directory: $targetDir"
   }
   if ([IO.File]::Exists($ommDir)) {
     throw "Module directory path is a file: $ommDir"
+  }
+  if ([IO.Directory]::Exists($ommDir)) {
+    $ommAttributes = [IO.File]::GetAttributes($ommDir)
+    if (($ommAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+      throw (
+        'Refusing to install into a symbolic link or reparse point: ' +
+        $ommDir
+      )
+    }
   }
 
   $targetExists = [IO.Directory]::Exists($targetDir)
@@ -1943,7 +2101,7 @@ try {
   if ($reuse) {
     $actionText = "Reuse and configure Omm module $versionText"
   }
-  if ($WhatIfPreference -or $bound.ContainsKey('WhatIf')) {
+  if ($WhatIfPreference) {
     if ($manageProfile) {
       $profileAction = if ($profilePlan.Changed) {
         "Would add or update profile block: $($profilePlan.TargetPath)"
@@ -1954,7 +2112,13 @@ try {
       Write-Output "What if: $profileAction"
     }
     else {
-      Write-Output 'What if: -SkipProfile specified; profile not modified.'
+      Write-Output 'What if: -SkipProfile specified; no profile configured.'
+    }
+    if ($null -ne $oldProfilePlan -and $oldProfilePlan.Changed) {
+      Write-Output (
+        'What if: Would remove Omm block from previous profile: ' +
+        $oldProfilePlan.TargetPath
+      )
     }
   }
   if (-not $PSCmdlet.ShouldProcess($targetDir, $actionText)) {
@@ -1970,9 +2134,9 @@ try {
     $reused = $true
     $installId = $installedMarker.InstallId
     $chosenDllName = $installedMarker.Dll
-    $desiredProfile = $installedMarker.ProfilePath
-    if ($manageProfile) {
-      $desiredProfile = $profileFull
+    $desiredProfile = if ($manageProfile) { $profileFull } else { $null }
+    if ($null -ne $oldProfilePlan) {
+      Write-ProfilePlan -Plan $oldProfilePlan
     }
     if ($desiredProfile -cne $installedMarker.ProfilePath) {
       Write-OmmMarker `
@@ -2076,6 +2240,10 @@ try {
 
     Invoke-ModuleSelfCheck -Psd1Path $targetPsd1Path
 
+    if ($null -ne $oldProfilePlan) {
+      Write-ProfilePlan -Plan $oldProfilePlan
+    }
+
     $installId = [Guid]::NewGuid().ToString()
     $plannedProfile = if ($manageProfile) { $profileFull } else { $null }
     Write-OmmMarker `
@@ -2117,6 +2285,12 @@ try {
   }
   else {
     Write-Output "Omm module installed: $targetDir"
+  }
+  if ($null -ne $oldProfilePlan -and $oldProfilePlan.Changed) {
+    Write-Output (
+      'Removed Omm block from previous profile: ' +
+      $oldProfilePlan.TargetPath
+    )
   }
   if ($manageProfile) {
     Write-Output "Profile configured: $profileFull"
