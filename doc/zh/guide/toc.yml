@@ -2,5 +2,7 @@
   href: start.md
 - name: 使用
   href: usage.md
+- name: PowerShell 模块
+  href: powershell.md
 - name: 目录结构
   href: directory-map.md

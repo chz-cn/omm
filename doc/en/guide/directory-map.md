@@ -28,6 +28,12 @@ This page describes how the repository is laid out.
   - The library does not throw for expected failures; operations return
     error enums. All error enums live in `Slices/Result.cs`, except
     `GenerateLinkError` and `ReadMapError` in `Storage/Link.cs`.
+  - `src/psmodule/` holds the PowerShell module. `Omm.psd1` is the
+    module manifest that loads `Omm.dll`; `Omm.psm1` registers three
+    type accelerators and exports no functions; `install.ps1` installs
+    the module under `<ModulesPath>/Omm/<Version>` and maintains the
+    profile block; `test/run-tests.ps1` runs the module tests;
+    `README.md` documents the module.
 - `test/` holds the test project.
   - `test/Omm/x.csproj` is a Microsoft Testing Platform executable using
     xUnit v3 and references the library project.
@@ -58,6 +64,7 @@ This page describes how the repository is laid out.
     - `en/index.md` is the overview with the guide and API map.
     - `en/guide/start.md` is the end-to-end tutorial.
     - `en/guide/usage.md` covers concepts, formats, and behavior limits.
+    - `en/guide/powershell.md` covers the PowerShell module.
     - `en/guide/directory-map.md` is this page.
     - `en/api/` holds the hand-written API reference in eleven pages:
       `en/api/index.md` is the overview and the other `en/api/*.md`
@@ -68,6 +75,8 @@ This page describes how the repository is laid out.
     - `zh/guide/start.md` is the translated tutorial.
     - `zh/guide/usage.md` covers the translated concepts, formats, and
       behavior limits.
+    - `zh/guide/powershell.md` is the translated PowerShell module
+      guide.
     - `zh/guide/directory-map.md` is the Chinese version of this page.
     - `zh/api/` holds the translated API reference in eleven pages:
       `zh/api/index.md` is the overview and the other `zh/api/*.md`

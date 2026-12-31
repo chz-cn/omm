@@ -195,4 +195,6 @@ switch (append_error) {
 ## Next
 
 - [Usage](usage.md) explains formats and limits in detail.
+- [PowerShell module](powershell.md) installs the module for direct
+  calls from PowerShell.
 - [API reference](../api/index.md) lists every public type and member.

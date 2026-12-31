@@ -273,5 +273,7 @@ the full member lists.
 ## Next
 
 - [Getting started](start.md) is a short end-to-end tutorial.
+- [PowerShell module](powershell.md) installs the Omm types for direct
+  calls from PowerShell.
 - [API reference](../api/index.md) covers every public type and member.
 - [Directory map](directory-map.md) describes the repository layout.

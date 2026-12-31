@@ -189,4 +189,6 @@ switch (append_error) {
 ## 下一步
 
 - [使用](usage.md) 详细说明格式和限制。
+- [PowerShell 模块](powershell.md) 说明如何安装模块并在 PowerShell
+  中调用 Omm 类型。
 - [API 参考](../api/index.md) 列出每个公开类型和成员。

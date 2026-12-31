@@ -12,6 +12,8 @@ Omm adds validated front matter, atomic writes, locks, and links on top.
   repository from an empty directory to an archived slice and a link.
 - [Usage](guide/usage.md): concepts, file formats, append styles,
   archiving, limits, and failure handling.
+- [PowerShell module](guide/powershell.md): install the module and call
+  Omm types from PowerShell.
 - [Directory map](guide/directory-map.md): how the source tree, build
   files, and documentation are laid out.
 
