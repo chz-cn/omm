@@ -27,11 +27,11 @@ title: 前置元数据（Front matter）
   （`Archived` 已设置时为 `Archived`，`Append` 已定义时为 `Append`，
   否则为 `Default`）与 `ReadSliceError.None`。不检查 `Created`。
 - `static bool IsValidIdentity (string identity)` —— 对非 null、非空、
-  至多 64 个字符且仅使用小写 ASCII `a-z`、`-` 和 `.` 的字符串返回
-  true，排除单独的 `.` 以及任何 `..`。
+  至多 64 个字符且仅使用小写 ASCII `a-z`、数字 `0-9`、`-` 和 `.` 的
+  字符串返回 true，排除单独的 `.` 以及任何 `..`。
 - `static bool IsValidIdentity (ReadOnlySpan<byte> identity)` —— 对
-  字节的相同规则：非空、至多 64 字节，每个字节为 `a-z`、`-` 或
-  `.`，不是单个 `.`，且没有两个连续的点。
+  字节的相同规则：非空、至多 64 字节，每个字节为 `a-z`、`0-9`、`-`
+  或 `.`，不是单个 `.`，且没有两个连续的点。
 
 ## SliceFrontMatterLines
 

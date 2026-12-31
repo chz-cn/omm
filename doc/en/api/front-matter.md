@@ -30,10 +30,10 @@ compiler requires both. A default value fails `Validate` with
   otherwise) with `ReadSliceError.None`. It does not check `Created`.
 - `static bool IsValidIdentity (string identity)` — true for a non-null,
   non-empty string of at most 64 characters using only lowercase ASCII
-  `a-z`, `-`, and `.`, excluding `.` alone and any `..`.
+  `a-z`, digits `0-9`, `-`, and `.`, excluding `.` alone and any `..`.
 - `static bool IsValidIdentity (ReadOnlySpan<byte> identity)` — the same
-  rule over bytes: non-empty, at most 64 bytes, each byte `a-z`, `-`, or
-  `.`, not a single `.`, and no two consecutive dots.
+  rule over bytes: non-empty, at most 64 bytes, each byte `a-z`, `0-9`,
+  `-`, or `.`, not a single `.`, and no two consecutive dots.
 
 ## SliceFrontMatterLines
 

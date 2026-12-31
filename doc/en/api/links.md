@@ -11,9 +11,9 @@ repository root.
   string? repository_id, SliceId id)` — validates `repository_id` first,
   then `id`, and returns `omm://{repository_id}/s/{uuid}` with the
   lowercase hyphenated UUID and no newline. A repository id must be 1 to
-  50 characters, each a lowercase ASCII letter, `-`, `.`, or `:`. Returns
-  `(null!, RepositoryIdInvalid)` for a null or invalid repository id and
-  `(null!, InvalidUuid)` for an invalid slice id.
+  50 characters, each a lowercase ASCII letter, digit `0-9`, `-`, `.`, or
+  `:`. Returns `(null!, RepositoryIdInvalid)` for a null or invalid
+  repository id and `(null!, InvalidUuid)` for an invalid slice id.
 - `static (FrozenDictionary<string, string> Entries, ReadMapError Error)
   ReadMap (string root)` — reads `<root>/omm.map` with `FileShare.ReadWrite`
   and returns an ordinal `FrozenDictionary`. The map is streamed in
@@ -24,7 +24,7 @@ repository root.
   the first space. Content is strict UTF-8; a BOM as the first character,
   a `\r`, invalid UTF-8, a trailing space, or a line without a valid
   separator returns `MapMalformed`. A repository id that is not 1 to 50
-  characters of lowercase letters, `-`, `.`, and `:` returns
+  characters of lowercase letters, digits `0-9`, `-`, `.`, and `:` returns
   `RepositoryIdInvalid`; a repeated id returns `DuplicateRepositoryId`.
   An unusable root or a missing root directory returns `RepositoryNotFound`;
   a root directory without `omm.map` returns `MapNotFound`; a root that
@@ -45,7 +45,7 @@ On failure the value slot is `null!`.
 
 - `None = 1` — the link was generated.
 - `RepositoryIdInvalid = 2` — `repository_id` is null or does not match
-  1 to 50 characters from `a-z`, `-`, `.`, and `:`.
+  1 to 50 characters from `a-z`, `0-9`, `-`, `.`, and `:`.
 - `InvalidUuid = 3` — `id.IsValid` is false (version or variant bits are
   wrong).
 
