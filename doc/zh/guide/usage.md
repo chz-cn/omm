@@ -76,7 +76,7 @@ front matter 的解析是严格的：
 ## 身份
 
 身份是 `identities/` 下的一个目录名。合法身份长度为 1 到 64 字节，
-只使用小写 ASCII 字母、`-` 和 `.`，不能是 `.`，也不包含 `..`。
+只使用小写 ASCII 字母、数字 `0-9`、`-` 和 `.`，不能是 `.`，也不包含 `..`。
 目录必须已经存在：创建 slice 时，`identities/` 不存在返回
 `IdentitiesMissing`，指定目录不存在返回 `IdentityNotDefined`。
 名称精确匹配且区分大小写。
@@ -165,7 +165,7 @@ front matter，并检查该 slice 的身份是否仍存在于 `identities/`；
 
 `Link.Generate (repository_id, id)` 返回不带末尾换行的
 `omm://{repository_id}/s/{uuid}`。仓库 id 长度为 1 到 50 个字符，
-使用小写 ASCII 字母、`-`、`.` 和 `:`；非法仓库 id 返回
+使用小写 ASCII 字母、数字 `0-9`、`-`、`.` 和 `:`；非法仓库 id 返回
 `RepositoryIdInvalid`，非法 slice id 返回 `InvalidUuid`。
 
 `omm.map` 按每行一个仓库列出仓库：仓库 id、一个空格、然后是非空

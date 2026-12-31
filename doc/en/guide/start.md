@@ -16,9 +16,9 @@ mkdir -p /home/you/omm-demo/identities/alice
 ```
 
 An identity is a directory name under `identities/`. It uses lowercase
-ASCII letters, `-`, and `.` only, is at most 64 bytes, is not `.`, and
-cannot contain `..`. Omm creates the `lock/` and `tmp/` directories when
-it opens the repository.
+ASCII letters, digits `0-9`, `-`, and `.` only, is at most 64 bytes, is
+not `.`, and cannot contain `..`. Omm creates the `lock/` and `tmp/`
+directories when it opens the repository.
 
 ## Optional configuration
 

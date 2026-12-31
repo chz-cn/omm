@@ -73,7 +73,9 @@ public readonly struct SliceFrontMatterFields () {
     }
 
     foreach (char value in identity) {
-      if (value is not ((>= 'a' and <= 'z') or '-' or '.')) {
+      if (value is not (
+        (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '.'
+      )) {
         return false;
       }
     }
@@ -95,7 +97,10 @@ public readonly struct SliceFrontMatterFields () {
     for (int index = 0; index < identity.Length; index += 1) {
       byte current = identity[index];
       bool invalid_char = current is not (
-        (>= (byte)'a' and <= (byte)'z') or (byte)'-' or (byte)'.'
+        (>= (byte)'a' and <= (byte)'z')
+        or (>= (byte)'0' and <= (byte)'9')
+        or (byte)'-'
+        or (byte)'.'
       );
 
       if (invalid_char) {

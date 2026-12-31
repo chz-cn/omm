@@ -127,6 +127,9 @@ public sealed class SliceFrontMatterFieldsTests {
       "-",
       "a-b",
       "a.b",
+      "a1",
+      "0123456789",
+      "deepseek-v4.1-flash-1214",
       new string ('a', 64),
     ];
 
@@ -144,7 +147,15 @@ public sealed class SliceFrontMatterFieldsTests {
 
   [Fact]
   public void IsValidIdentity_AgreesForStringAndUtf8Overloads () {
-    string[] valid_names = ["alice", "a-b", "a.b", "-", new string ('a', 64)];
+    string[] valid_names = [
+      "alice",
+      "a-b",
+      "a.b",
+      "-",
+      "a1",
+      "deepseek-v4.1-flash-1214",
+      new string ('a', 64),
+    ];
     string[] invalid_names = [
       "",
       ".",

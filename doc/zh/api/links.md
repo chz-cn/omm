@@ -11,7 +11,7 @@ title: 链接（Link）
   string? repository_id, SliceId id)` —— 先校验 `repository_id`，
   再校验 `id`，返回 `omm://{repository_id}/s/{uuid}`，其中 UUID 为
   小写、带连字符形式，且不含换行。仓库 id 必须为 1 到 50 个字符，
-  每个字符为小写 ASCII 字母、`-`、`.` 或 `:`。仓库 id 为 null 或
+  每个字符为小写 ASCII 字母、数字 `0-9`、`-`、`.` 或 `:`。仓库 id 为 null 或
   无效时返回 `(null!, RepositoryIdInvalid)`，切片 id 无效时返回
   `(null!, InvalidUuid)`。
 - `static (FrozenDictionary<string, string> Entries, ReadMapError Error)
@@ -23,8 +23,8 @@ title: 链接（Link）
   包含空格，并在第一个空格之后原样保留。内容必须是严格的 UTF-8；
   首字符为 BOM、出现 `\r`、无效 UTF-8、行尾有空格，或行中没有有效
   分隔符时返回 `MapMalformed`。仓库 id 不是 1 到 50 个由小写字母、
-  `-`、`.` 和 `:` 组成的字符时返回 `RepositoryIdInvalid`；id 重复
-  时返回 `DuplicateRepositoryId`。根路径不可用或根目录缺失返回
+  数字 `0-9`、`-`、`.` 和 `:` 组成的字符时返回 `RepositoryIdInvalid`；
+  id 重复时返回 `DuplicateRepositoryId`。根路径不可用或根目录缺失返回
   `RepositoryNotFound`；根目录存在但没有 `omm.map` 返回
   `MapNotFound`；根路径以文件形式存在以及其他 I/O 失败
   （`PathTooLongException`、`IOException`、
@@ -43,7 +43,7 @@ title: 链接（Link）
 
 - `None = 1` —— 链接已生成。
 - `RepositoryIdInvalid = 2` —— `repository_id` 为 null，或不是 1 到
-  50 个来自 `a-z`、`-`、`.` 和 `:` 的字符。
+  50 个来自 `a-z`、`0-9`、`-`、`.` 和 `:` 的字符。
 - `InvalidUuid = 3` —— `id.IsValid` 为 false（版本位或变体位不正确）。
 
 ## ReadMapError

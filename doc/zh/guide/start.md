@@ -15,8 +15,8 @@ mkdir -p /home/you/omm-demo/identities/alice
 ```
 
 身份（identity）是 `identities/` 下的一个目录名。它只能使用小写
-ASCII 字母、`-` 和 `.`，长度不超过 64 字节，不能是 `.`，也不能
-包含 `..`。Omm 在打开仓库时会创建 `lock/` 和 `tmp/` 目录。
+ASCII 字母、数字 `0-9`、`-` 和 `.`，长度不超过 64 字节，不能是 `.`，
+也不能包含 `..`。Omm 在打开仓库时会创建 `lock/` 和 `tmp/` 目录。
 
 ## 可选配置
 

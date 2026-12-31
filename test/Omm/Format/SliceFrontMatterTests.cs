@@ -518,6 +518,23 @@ public sealed class SliceFrontMatterTests {
   }
 
   [Fact]
+  public void ReadSliceMeta_AcceptsIdentityWithDigits () {
+    using var context = new SliceTestContext ();
+    const string identity = "deepseek-v4.1-flash-1214";
+    context.AddIdentity (identity);
+    var repository = context.Open ();
+    var created = repository.CreateSlice (identity);
+
+    Assert.Equal (CreateSliceError.None, created.Error);
+    Assert.Equal (identity, created.Meta.Identity);
+
+    var read = repository.ReadSliceMeta (created.Meta.Id);
+
+    Assert.Equal (ReadSliceError.None, read.Error);
+    Assert.Equal (identity, read.Meta.Identity);
+  }
+
+  [Fact]
   public void ReadSliceMeta_DistinguishesAppendNoneFromAbsentField () {
     using var context = new SliceTestContext ();
     context.AddIdentity ("alice");

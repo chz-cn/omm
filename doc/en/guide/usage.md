@@ -81,11 +81,11 @@ Front matter parsing is strict:
 ## Identities
 
 An identity is a directory name under `identities/`. Valid identities are
-1 to 64 bytes long, use only lowercase ASCII letters, `-`, and `.`, are
-not `.`, and contain no `..`. The directory must already exist: creating a
-slice returns `IdentitiesMissing` when `identities/` is absent and
-`IdentityNotDefined` when the named directory is missing. Names match
-exactly and case-sensitively.
+1 to 64 bytes long, use only lowercase ASCII letters, digits `0-9`, `-`,
+and `.`, are not `.`, and contain no `..`. The directory must already
+exist: creating a slice returns `IdentitiesMissing` when `identities/` is
+absent and `IdentityNotDefined` when the named directory is missing. Names
+match exactly and case-sensitively.
 
 `Append` also requires the supplied identity to exist under `identities/`
 and to equal the one in the slice front matter; a different existing
@@ -179,9 +179,9 @@ them. It skips the 2 MiB limit but still rejects files over
 
 `Link.Generate (repository_id, id)` returns
 `omm://{repository_id}/s/{uuid}` with no trailing newline. A repository id
-is 1 to 50 characters of lowercase ASCII letters, `-`, `.`, and `:`;
-an invalid repository id returns `RepositoryIdInvalid` and an invalid
-slice id returns `InvalidUuid`.
+is 1 to 50 characters of lowercase ASCII letters, digits `0-9`, `-`, `.`,
+and `:`; an invalid repository id returns `RepositoryIdInvalid` and an
+invalid slice id returns `InvalidUuid`.
 
 `omm.map` lists repositories, one per line, as a repository id, one
 space, then non-empty map info that may contain spaces:

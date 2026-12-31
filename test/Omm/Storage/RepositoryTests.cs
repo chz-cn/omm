@@ -356,7 +356,7 @@ public sealed class RepositoryTests {
   [Fact]
   public void CreateSlice_AcceptsValidIdentityNames () {
     using var context = new SliceTestContext ();
-    string[] valid_names = ["alice", "a-b", "a.b", "-"];
+    string[] valid_names = ["alice", "a-b", "a.b", "-", "a1.b2-c3"];
 
     foreach (string name in valid_names) {
       context.AddIdentity (name);
