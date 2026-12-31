@@ -160,7 +160,9 @@ public static class Link {
     }
 
     foreach (char value in id) {
-      if (value is not ((>= 'a' and <= 'z') or '-' or '.' or ':')) {
+      if (value is not (
+        (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '.' or ':'
+      )) {
         return false;
       }
     }
